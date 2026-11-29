@@ -98,6 +98,8 @@ Each default below works out of the box. The table says how to override it. Over
 | Branch names | `defaults/prompts/lead.d/branch-type.md`, `defaults/prompts/worker.d/branch-names.md` | the files of the same names in `.sfy/prompts/` |
 | Notes rules | `defaults/prompts/lead.d/notes.md` | `.sfy/prompts/lead.d/notes.md` |
 | Answer the operator first | `defaults/prompts/lead.d/answer-first.md` | `.sfy/prompts/lead.d/answer-first.md` |
+| Worker skills, PR size, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
+| Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
 | Go tools | `TOOLS` in `machine/install.sh` | `machine/install.sh --no-tools`, then your own installs |
 | Skills from agent-workflow | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
@@ -139,7 +141,7 @@ The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prom
 
 ## Code standards in review
 
-`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. lfy links `defaults/` into the factory folder, so every lagom factory's reviewer gets the file.
+`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. `defaults/prompts/reviewer.d/size.md` fails the round on a diff of more than 400 hand-written changed lines, on long if chains on strings, on tests that repeat setup, and on `unslop` findings. `defaults/prompts/worker.d/skills.md` holds the matching worker rules: which skills to load at which step, the PR size limit, commits in a PR and test first. lfy links `defaults/` into the factory folder, so every lagom factory's reviewer gets the file.
 
 ## Notifications
 
@@ -225,10 +227,10 @@ Run `sh test/trust.sh` to test the commands. It runs the detector on the screens
 
 Every factory runs a task that changes a repo in two steps. `defaults/prompts/lead.d/plan-first.md` tells the main agent how, and it names the plan model. That file is the one place to change the model.
 
-1. A plan task with `## Model` set to the plan model and no `## Repo`. The planner clones the repo blobless, reads it and writes `plan.md`. The plan names what changes: files and functions in a code repo, pages and sections in a docs repo. It also holds the checks, the order of commits, the risks and the open questions. `defaults/prompts/worker.d/plan-tasks.md` holds the planner's rules. It writes `plan.md` only, changes nothing, pushes nothing and lists undecided points as open questions.
+1. A plan task with `## Model` set to the plan model and no `## Repo`. The planner clones the repo blobless, reads it and writes `plan.md`. The plan names what changes: files and functions in a code repo, pages and sections in a docs repo. It also holds the checks, the order of commits, the risks and the open questions. The plan splits the work into vertical slices, and each slice is one PR. `defaults/prompts/worker.d/plan-tasks.md` holds the planner's rules. It writes `plan.md` only, changes nothing, pushes nothing and lists undecided points as open questions.
 2. The reviewer judges whether the plan is sketched enough, with `defaults/prompts/reviewer.d/plan-tasks.md`. A failed review sends it back to the planner.
 3. When the plan task is approved, the main agent reads `plan.md` and asks the operator about open questions that are the operator's to decide.
-4. The main agent creates the implementation task with `## Repo`, `## Type`, no `## Model` and the plan in its Description.
+4. The main agent creates one implementation task per slice with `## Repo`, `## Type`, no `## Model` and the slice in its Description. A slice that builds on other slices names them in `## After`.
 
 The main agent skips the plan task for trivial changes (a one-line config change, a typo, a rebase, a prompt edit) and for tasks with no repo, such as research. The flow needs the `## Model` and `## After` task sections of simple-factory.
 
