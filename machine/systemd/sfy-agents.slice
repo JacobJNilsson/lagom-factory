@@ -1,0 +1,9 @@
+# Holds every sfy worker, reviewer and Check that bin/sfy-slice starts.
+# The weight counts only once another slice joins sfy.slice.
+# Above MemoryHigh the kernel slows the agents down. It does not kill them.
+[Unit]
+Description=sfy agents and checks
+
+[Slice]
+CPUWeight=10
+MemoryHigh=50%

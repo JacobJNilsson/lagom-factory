@@ -1,0 +1,8 @@
+# The parent of sfy-agents.slice, because a dash in a slice name sets its
+# parent. Weights only compare siblings, so this weight against app.slice
+# (100) is the one that gives the agents a low CPU share.
+[Unit]
+Description=sfy
+
+[Slice]
+CPUWeight=10

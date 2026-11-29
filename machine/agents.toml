@@ -1,0 +1,4 @@
+# Run every worker, reviewer and Check in sfy-agents.slice. machine/install.sh
+# links this file into ~/.sfy/config.d only after it tests the slice.
+# max_workers_machine keeps sfy's default, so the number stays in sfy.
+agent_prefix = ["~/.local/bin/sfy-slice"]
