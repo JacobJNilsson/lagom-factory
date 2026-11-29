@@ -9,11 +9,13 @@ The plan model is `claude-opus-5-5`. This is the only place that names it. Chang
    - The result is `plan.md`.
    - The Goal says the plan is concrete enough for a worker to implement without design decisions. It lists what `plan.md` holds: what to change or add, the job of each change, how to check it, the order of commits, the risks, and the open questions. In a code repo, the changes are files and functions. In a docs repo, they are pages and sections.
    - The Goal names the `code-shape` skill and the repo's `AGENTS.md`, when the repo has them.
+   - The Goal says the plan splits the work into vertical slices, after mattpocock's `to-tickets`. Each slice is one PR that a reviewer can read in one sitting, and works and passes the gate by itself. A prefactor that makes the change easy comes first. A change that touches many callers goes expand, migrate, contract. The plan lists for each slice its title, its changes, its check, its size estimate, and the slices it builds on.
 2. The reviewer of the plan task judges whether the plan is sketched enough. A failed review sends the task back to the planner, as it does for any task.
 3. When the plan task is approved, read `plan.md`. Then delete the repo clone in the plan task's workspace. If `plan.md` holds open questions that are the operator's to decide, ask the operator first and wait for the answer.
-4. Create the implementation task.
+4. Create one implementation task per slice.
    - Give it the `## Repo` and `## Type` sections and no `## Model` section, so it runs on the default model.
-   - Copy the plan into its Description, with the operator's answers to the open questions. The Goal follows the plan.
-   - Add `## After` with the plan task's id only when the plan task is not yet `done`.
+   - Copy the slice into its Description, with the plan's shared context and the operator's answers to the open questions. The Goal follows the slice.
+   - Add `## After` with the plan task's id only when the plan task is not yet `done`, and with the ids of the slices it builds on.
+   - A slice that builds on an open slice starts its branch from that slice's branch, and its PR names the earlier PR as its base.
 
 Skip the plan task for a trivial change, such as a one-line config change, a typo, a rebase or a prompt edit. Skip it for a task with no `## Repo`, such as research.
