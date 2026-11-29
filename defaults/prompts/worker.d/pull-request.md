@@ -5,7 +5,7 @@ This section applies to a task with a repo that has a GitHub remote. It extends 
 - Push the task branch only when sfy tells you to push. Then continue below.
 - Run `gh pr list --head <branch>` as a command of its own. It prints the pull requests of your branch.
 - If it lists an open pull request, you have pushed to it. Open no second pull request. Skip to the report.
-- Otherwise open one against the default branch. Load the `pr-description` skill and write the title and the body.
+- Otherwise open one against the default branch. When the task's Description names a base branch, open it against that branch with `--base <branch>` instead. Load the `pr-description` skill and write the title and the body.
   1. Write the body to a file in your folder, for example `pr-body.md`. Never commit it.
   2. Run `gh pr create --title '<title>' --body-file pr-body.md` as a command of its own.
   3. Delete the body file right after the gh command, before any report.
