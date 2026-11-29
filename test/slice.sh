@@ -1,7 +1,9 @@
 #!/bin/sh
 # Tests that bin/sfy-slice runs a command in sfy-agents.slice or not at all,
 # that the units hold the stated weights, and that machine/install.sh turns
-# agent_prefix on only after every probe passes. Fakes on PATH stand in for
+# agent_prefix on only after every probe passes. They also test that the
+# install links the Rex drop-in and never starts, stops or restarts a unit.
+# Fakes on PATH stand in for
 # systemctl, systemd-run, sfy, id and uname, so no test reaches the real user
 # manager.
 set -eu
@@ -91,12 +93,15 @@ CPUWeight=10" "$(settings sfy.slice)"
 expect "sfy-agents.slice settings" "Description=sfy agents and checks
 CPUWeight=10
 MemoryHigh=50%" "$(settings sfy-agents.slice)"
+expect "Rex drop-in settings" "Slice=app.slice
+CPUWeight=200" "$(settings rex.service.d/50-lagom.conf)"
 
 # The install. Fakes log each call to $tmp/calls.
 fake systemctl 'echo "systemctl $*" >> "'"$tmp"'/calls"
 case $* in
 *daemon-reload*) exit "${RELOAD_STATUS:-0}" ;;
 *LoadState*) [ "$6" = "${UNLOADED:-}" ] && echo not-found || echo loaded ;;
+*DropInPaths*) [ -n "${NO_DROPIN:-}" ] || echo "/etc/x.conf $HOME/.config/systemd/user/rex.service.d/50-lagom.conf" ;;
 esac'
 fake sfy 'echo "sfy $* HOME=$HOME SFY_HOME=$SFY_HOME prefix=${SFY_NAME_PREFIX:-}" >> "'"$tmp"'/calls"
 cat "$SFY_HOME/config.toml" >> "'"$tmp"'/calls"
@@ -104,6 +109,7 @@ cat "$SFY_HOME/config.toml" >> "'"$tmp"'/calls"
 good=0::/user.slice/user@4242.service/sfy.slice/sfy-agents.slice/run-r1.scope
 h=$tmp/home
 cfg=$h/.sfy/config.d/60-lagom-agents.toml
+dropin=$h/.config/systemd/user/rex.service.d/50-lagom.conf
 install() {
 	rm -f "$tmp/calls"
 	HOME=$h XDG_RUNTIME_DIR=$bus FAKE_CGROUP=${FAKE_CGROUP:-$good} SFY_NAME_PREFIX=x \
@@ -112,10 +118,11 @@ install() {
 
 out=$(install) || bad "install failed: $out"
 links=$(printf '%s\n' "$out" | sed -n 's/^linked: \([^ ]*\) .*/\1/p')
-expect "four links, config last" "$h/.local/bin/sfy-slice
+expect "five links, config after the slice, Rex drop-in last" "$h/.local/bin/sfy-slice
 $h/.config/systemd/user/sfy.slice
 $h/.config/systemd/user/sfy-agents.slice
-$cfg" "$links"
+$cfg
+$dropin" "$links"
 expect "config link target" "$repo/machine/agents.toml" "$(readlink "$cfg")"
 has "systemctl --user daemon-reload" "$(cat "$tmp/calls")"
 # sfy config reads a temporary home, without the factory name prefix.
@@ -124,8 +131,37 @@ case $line in *"HOME=$h "*) bad "sfy config read the real home" ;; *) ok "sfy co
 case $line in *"prefix=") ok "SFY_NAME_PREFIX unset" ;; *) bad "SFY_NAME_PREFIX set: $line" ;; esac
 has 'agent_prefix = ["~/.local/bin/sfy-slice"]' "$(cat "$tmp/calls")"
 has "restart" "$out"
+# The install never starts, stops or restarts a unit, so it cannot move a
+# running Rex server.
+no_unit_change() {
+	if grep '^systemctl' "$tmp/calls" | grep -Eqw 'start|stop|restart'; then
+		bad "$1 changed a unit: $(cat "$tmp/calls")"
+	else
+		ok "$1 changes no unit"
+	fi
+}
+no_unit_change "first install"
 out=$(install) || bad "second install failed"
 case $out in *linked:* | *moved:*) bad "second run changed a link: $out" ;; *) ok "second run changes nothing" ;; esac
+
+# Without rex.service the install links the drop-in and succeeds. With
+# rex.service loaded, the unit must list the drop-in.
+h=$tmp/rex-unloaded
+dropin=$h/.config/systemd/user/rex.service.d/50-lagom.conf
+mkdir -p "$h"
+st=0
+out=$(UNLOADED=rex.service install) || st=$?
+expect "unloaded rex.service exits 0" 0 "$st"
+expect "drop-in link target" "$repo/machine/systemd/rex.service.d/50-lagom.conf" "$(readlink "$dropin")"
+has "rex server install" "$out"
+no_unit_change "unloaded rex.service"
+h=$tmp/rex-no-dropin
+mkdir -p "$h"
+st=0
+out=$(NO_DROPIN=1 install) || st=$?
+expect "rex.service without the drop-in exits 1" 1 "$st"
+has "error: the Rex weight does not apply:" "$out"
+no_unit_change "rex.service without the drop-in"
 
 # Each failed step exits 1, names the step, and links no config.
 for c in "RELOAD_STATUS=1|daemon-reload" "UNLOADED=sfy-agents.slice|sfy-agents.slice has LoadState" \
