@@ -66,15 +66,20 @@ bad() { echo "FAIL $1"; fail=1; }
 # count WORD: how many less runs logged WORD at the start of a line.
 count() { grep -c "^$1" "$tmp/less.log" || true; }
 draws() { wc -l < "$tmp/calls" | tr -d ' '; }
+# tally: the render, end and stty call counts of the last run, for a failure message.
+tally() { echo "$(draws) renders, $(count end) ends, $(cat "$casedir/ccount" 2>/dev/null || echo 0) stty calls"; }
 
 # run PATH PASSES MODE STAT-LINES COLS-LINES
+# Each run counts stat and stty calls in a fresh folder, $casedir. A fake stat
+# or stty that outlives its run then writes into that run's folder and leaves
+# the next run's counters alone.
 run() {
 	: > "$tmp/calls"; : > "$tmp/less.log"; : > "$tmp/shown"
-	rm -f "$tmp/scount" "$tmp/ccount"
+	casedir=$(mktemp -d "$tmp/case.XXXXXX")
 	printf '%s\n' "$4" > "$tmp/sscript"
 	printf '%s\n' "$5" > "$tmp/cscript"
-	env PATH="$1" GLOW_CALLS="$tmp/calls" STAT_MODE="$3" STAT_COUNT="$tmp/scount" \
-		STAT_SCRIPT="$tmp/sscript" COL_COUNT="$tmp/ccount" COL_SCRIPT="$tmp/cscript" \
+	env PATH="$1" GLOW_CALLS="$tmp/calls" STAT_MODE="$3" STAT_COUNT="$casedir/scount" \
+		STAT_SCRIPT="$tmp/sscript" COL_COUNT="$casedir/ccount" COL_SCRIPT="$tmp/cscript" \
 		LESS_LOG="$tmp/less.log" LESS_SHOWN="$tmp/shown" LESS_SECS=2 TMPDIR="$tmp" \
 		MDWATCH_TTY=/dev/null MDWATCH_INTERVAL=0.1 MDWATCH_PASSES="$2" /bin/sh "$mdwatch" "$tmp/doc.md" > "$tmp/out" 2>&1
 }
@@ -83,7 +88,7 @@ fakepath="$tmp/fake:$PATH"
 
 # An unchanged key leaves the first less open until it ends on its own.
 run "$fakepath" 1 gnu "10 t" 120
-[ "$(count start)" = 1 ] && [ "$(count end)" = 1 ] && ok "unchanged key keeps less open" || bad "unchanged key: $(cat "$tmp/less.log")"
+[ "$(count start)" = 1 ] && [ "$(count end)" = 1 ] && ok "unchanged key keeps less open" || bad "unchanged key: $(tally)"
 [ "$(draws)" = 1 ] && ok "unchanged key renders once" || bad "unchanged key: $(draws) renders"
 grep -q GLOW-RENDER "$tmp/shown" && ok "less shows the glow output" || bad "glow output missing: $(cat "$tmp/shown")"
 grep -q -- '-w 120' "$tmp/calls" && ok "glow gets the pane width" || bad "glow width: $(cat "$tmp/calls")"
@@ -92,19 +97,19 @@ grep -q -- '^start -R -S -c ' "$tmp/less.log" && ok "less starts from the top wi
 # A change ends the first less, and the second render shows it again.
 run "$fakepath" 2 gnu "10 t
 11 t" 120
-[ "$(draws)" = 2 ] && [ "$(count start)" = 2 ] && [ "$(count end)" = 1 ] && ok "file change ends less and renders again" || bad "file change: $(draws) renders, $(cat "$tmp/less.log")"
+[ "$(draws)" = 2 ] && [ "$(count start)" = 2 ] && [ "$(count end)" = 1 ] && ok "file change ends less and renders again" || bad "file change: $(tally)"
 
 # BSD stat: -c fails, -f answers.
 run "$fakepath" 1 bsd "11 1767225600.5" 120
-[ "$(draws)" = 1 ] && [ "$(count end)" = 1 ] && ok "BSD stat fallback gives a stable key" || bad "BSD fallback: $(cat "$tmp/less.log")"
+[ "$(draws)" = 1 ] && [ "$(count end)" = 1 ] && ok "BSD stat fallback gives a stable key" || bad "BSD fallback: $(tally)"
 run "$fakepath" 2 bsd "11 1767225600.5
 11 1767225600.9" 120
-[ "$(draws)" = 2 ] && [ "$(count end)" = 1 ] && ok "BSD stat change renders again" || bad "BSD change: $(cat "$tmp/less.log")"
+[ "$(draws)" = 2 ] && [ "$(count end)" = 1 ] && ok "BSD stat change renders again" || bad "BSD change: $(tally)"
 
 # A width change ends less. The first key sees 80 columns, then 100 follow.
 run "$fakepath" 2 gnu "10 t" "80
 100"
-[ "$(draws)" = 2 ] && [ "$(count end)" = 1 ] && ok "width change renders again" || bad "width change: $(draws) renders, $(cat "$tmp/less.log")"
+[ "$(draws)" = 2 ] && [ "$(count end)" = 1 ] && ok "width change renders again" || bad "width change: $(tally)"
 
 # rend PATH FILE: one render to $tmp/rendered with the one-shot mode. The fake
 # less, stat and stty are not needed.
@@ -181,7 +186,7 @@ if command -v script >/dev/null 2>&1 && script -qc true /dev/null >/dev/null 2>&
 	cp "$tmp/fake/less" "$tmp/fake/glow" "$tmp/pty/"
 	: > "$tmp/less.log"; : > "$tmp/shown"; : > "$tmp/calls"
 	script -qc "sh -c 'stty cols 113; env TERM=xterm PATH=\"$tmp/pty:\$PATH\" GLOW_CALLS=\"$tmp/calls\" LESS_LOG=\"$tmp/less.log\" LESS_SHOWN=\"$tmp/shown\" LESS_SECS=2 TMPDIR=\"$tmp\" MDWATCH_INTERVAL=0.1 MDWATCH_PASSES=1 sh \"$mdwatch\" \"$tmp/doc.md\"'" /dev/null > "$tmp/out" 2>&1 || true
-	[ "$(count start)" = 1 ] && [ "$(count end)" = 1 ] && ok "pty: width 113 does not restart less" || bad "pty: $(cat "$tmp/less.log")"
+	[ "$(count start)" = 1 ] && [ "$(count end)" = 1 ] && ok "pty: width 113 does not restart less" || bad "pty: $(draws) renders, $(count end) ends"
 	grep -q -- '-w 113' "$tmp/calls" && ok "pty: glow gets the real width" || bad "pty glow: $(cat "$tmp/calls")"
 else
 	echo "skip pty test: script -c unavailable"
