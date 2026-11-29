@@ -87,6 +87,11 @@ if [ -z "$home" ]; then
 fi
 [ -n "$skills_repo" ] || skills_repo=$home/.local/share/agent-workflow
 rex_dropin=$home/.config/systemd/user/rex.service.d/50-lagom.conf
+rex_dir=$home/.config/rex
+# The install owns the lines between these markers in init.lua and replaces
+# only them on a later run.
+rex_begin='-- BEGIN lagom-factory: machine/install.sh writes this block'
+rex_end='-- END lagom-factory'
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -291,6 +296,75 @@ install_rex_weight() {
 	rex_dropin_applied || rex_fail "rex.service does not list $rex_dropin in DropInPaths"
 }
 
+# rex_bin prints the Rex CLI that bin/sfy-rex finds, and fails when there is
+# none.
+rex_bin() {
+	probe /bin/sh "$here/../bin/sfy-rex" which 2>/dev/null
+}
+
+# rex_resume_rules REX succeeds when the Rex CLI REX loads
+# machine/rex/lagom.lua.
+# A Rex without resume rules has no rex.set and rejects the file. Such a Rex
+# cannot resume Claude either.
+rex_resume_rules() {
+	probe "$1" config check "$here/rex/lagom.lua" >/dev/null 2>&1
+}
+
+# write_rex_block makes init.lua in $rex_dir require machine/rex/lagom.lua.
+# It replaces an existing marked block in place and appends a missing one. It
+# keeps every line outside the block except blank lines at the end of the
+# file, and it writes through a symlink. It fails when init.lua holds the
+# begin marker without the end marker.
+write_rex_block() {
+	file=$rex_dir/init.lua
+	block="$rex_begin
+require(\"lagom\")
+$rex_end"
+	old=
+	[ ! -e "$file" ] || old=$(cat "$file")
+	if printf '%s\n' "$old" | grep -qxF -e "$rex_begin"; then
+		printf '%s\n' "$old" | grep -qxF -e "$rex_end" || return 1
+		new=$(printf '%s\n' "$old" | awk -v b="$rex_begin" -v e="$rex_end" -v blk="$block" '
+			$0 == b { print blk; skip = 1; next }
+			skip && $0 == e { skip = 0; next }
+			!skip')
+	elif [ -n "$old" ]; then
+		new=$(printf '%s\n\n%s\n' "$old" "$block")
+	else
+		new=$block
+	fi
+	if [ -e "$file" ] && [ "$new" = "$old" ]; then
+		echo "ok: $file already requires lagom"
+		return 0
+	fi
+	mkdir -p "$rex_dir"
+	if ! printf '%s\n' "$new" >"$file"; then
+		echo "error: cannot write $file" >&2
+		exit 1
+	fi
+	echo "updated: $file requires lagom"
+}
+
+# install_rex_resume turns off Rex's Claude resume rule. It links
+# machine/rex/lagom.lua into $rex_dir and adds the marked block to init.lua.
+# It skips both when no Rex is found or when this Rex has no resume rules, so
+# init.lua never holds a line that this Rex cannot load.
+install_rex_resume() {
+	if ! rex=$(rex_bin); then
+		echo "skipped: Rex keeps its Claude resume rule, because rex is not on PATH"
+		return 0
+	fi
+	if ! rex_resume_rules "$rex"; then
+		echo "note: this Rex has no resume rules, so it cannot resume Claude, and init.lua stays as it is"
+		return 0
+	fi
+	link "$here/rex/lagom.lua" "$rex_dir/lagom.lua"
+	if ! write_rex_block; then
+		echo "error: $rex_dir/init.lua has the line '$rex_begin' but no '$rex_end'" >&2
+		exit 1
+	fi
+}
+
 # The probes. Each succeeds when its requirement holds. All of them go
 # through probe.
 
@@ -352,6 +426,22 @@ rex_weight_ok() {
 	probe rex_dropin_applied
 }
 
+# rex_resume_off succeeds when no Rex is found (another row reports that),
+# when this Rex has no resume rules, or when rex config check lists the
+# Claude rule as removed. It prints a note for a Rex without resume rules.
+rex_resume_off() {
+	rex=$(rex_bin) || return 0
+	if ! rex_resume_rules "$rex"; then
+		echo "note: this Rex has no resume rules, so it cannot resume Claude"
+		return 0
+	fi
+	out=$(probe "$rex" config check "$rex_dir/init.lua" 2>&1) || return 1
+	case $out in
+	*"claude removed"*) return 0 ;;
+	esac
+	return 1
+}
+
 # requirements prints the table that run_check reads, one row per line:
 #   probe|message|linux fix|darwin fix
 # An empty fix means that OS does not need the row. No field may contain "|".
@@ -367,6 +457,8 @@ requirements() {
 		printf '%s|%s|%s|%s\n' "rex_found" "rex is not on PATH" \
 			"install Rex, then link its CLI to /usr/local/bin/rex, or run this check with --multiplexer tmux" \
 			"install the Rex app, which bin/sfy-rex finds in its app bundle, or run this check with --multiplexer tmux"
+		printf '%s|%s|%s|%s\n' "rex_resume_off" "Rex can resume Claude sessions on its own" \
+			"machine/install.sh" "machine/install.sh"
 	fi
 	printf '%s|%s|%s|%s\n' "on_path claude" "claude is not on PATH" \
 		"install Claude Code, then: sudo ln -s $home/.local/bin/claude /usr/local/bin/claude" \
@@ -441,3 +533,4 @@ if [ "$slice" = 1 ]; then
 	install_slice
 	install_rex_weight
 fi
+install_rex_resume

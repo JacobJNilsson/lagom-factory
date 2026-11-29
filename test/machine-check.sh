@@ -56,6 +56,12 @@ has "install the Rex app" "$out"
 # Everything present and healthy. gh sees the workflow scope only in the
 # checked home.
 for t in bwrap socat rex claude $tool_bins; do fake $t; done
+# The fake rex logs its arguments. By default it accepts every config file
+# and lists the Claude resume rule as removed. OLD_REX makes it reject every
+# file, like a Rex without resume rules. REX_OUT replaces its output.
+fake rex 'echo "rex $*" >> "'"$tmp"'/calls"
+[ -z "${OLD_REX:-}" ] || exit 1
+echo "${REX_OUT-claude removed at lagom.lua:1}"'
 fake sysctl 'echo 1'
 fake git 'if [ "$3" = user.name ]; then echo n; else echo e; fi'
 fake gh '[ "$HOME" = "'"$tmp"'/home" ] && echo "Token scopes: repo, workflow" >&2; exit 0'
@@ -63,6 +69,22 @@ printf 'profile\n' > "$tmp/aa/bwrap"
 out=$(run) && st=0 || st=$?
 expect "healthy machine exits 0" 0 $st
 has "nothing is missing" "$out"
+has "rex config check $(dirname "$here")/machine/rex/lagom.lua" "$(cat "$tmp/calls")"
+has "rex config check $tmp/home/.config/rex/init.lua" "$(cat "$tmp/calls")"
+
+# The Rex resume row. A Rex without resume rules passes with a note. A Rex
+# that keeps the Claude rule fails on both OSes, and the tmux check skips it.
+out=$(OLD_REX=1 run) && st=0 || st=$?
+expect "Rex without resume rules exits 0" 0 $st
+has "note: this Rex has no resume rules, so it cannot resume Claude" "$out"
+for os in Linux Darwin; do
+  out=$(REX_OUT="claude (built in)" CHECK_OS=$os run) && st=0 || st=$?
+  expect "Rex with the Claude rule on $os exits 1" 1 $st
+  has "MISSING: Rex can resume Claude sessions on its own" "$out"
+  has "fix: machine/install.sh" "$out"
+done
+out=$(REX_OUT="claude (built in)" run --multiplexer tmux) && st=0 || st=$?
+lacks "resume Claude" "$out"
 
 # Missing profile with the sysctl on.
 rm "$tmp/aa/bwrap"
@@ -104,9 +126,10 @@ out=$(run --multiplexer tmux) && st=0 || st=$?
 expect "tmux without rex exits 0" 0 $st
 has "nothing is missing" "$out"
 
-# The Rex app bundle under the checked home counts, on any OS.
+# The Rex app bundle under the checked home counts, on any OS. This Rex has
+# no resume rules, so it rejects every config file.
 mkdir -p "$(dirname "$rex_bundle")"
-printf '#!/bin/sh\nexit 0\n' > "$rex_bundle"
+printf '#!/bin/sh\nexit 1\n' > "$rex_bundle"
 chmod +x "$rex_bundle"
 out=$(run) && st=0 || st=$?
 expect "rex in the app bundle exits 0" 0 $st
