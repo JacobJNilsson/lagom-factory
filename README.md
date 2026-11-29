@@ -254,6 +254,7 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - On Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - On Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
+- A Rex config that turns off Rex's Claude resume rule. See [Keep Rex from resuming Claude](#keep-rex-from-resuming-claude).
 - Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. lfy links `defaults/` into the factory folder, so only agents of a lagom factory get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
 
 ### What it needs first
@@ -327,7 +328,7 @@ sfy.slice                    CPUWeight=10
 
 `app.slice` against `sfy.slice` decides the agents' share. When both want all the CPU, `app.slice` gets about 91 percent of their combined share. The weight 200 puts Rex ahead of the other units in `app.slice`. A command that runs in a Rex pane without `sfy-slice`, such as a build in a shell, competes as part of Rex.
 
-The script runs `systemctl --user daemon-reload` after the link. It never runs `rex`, and it never starts, stops or restarts a unit. When `rex.service` is not loaded, the script prints that the weight applies after `rex server install`, and succeeds. When `rex.service` is loaded without the drop-in, the script prints `error: the Rex weight does not apply:` and exits 1. A running Rex server keeps its cgroup until it restarts as `rex.service`.
+The script runs `systemctl --user daemon-reload` after the link. This step never runs `rex`, and it never starts, stops or restarts a unit. When `rex.service` is not loaded, the script prints that the weight applies after `rex server install`, and succeeds. When `rex.service` is loaded without the drop-in, the script prints `error: the Rex weight does not apply:` and exits 1. A running Rex server keeps its cgroup until it restarts as `rex.service`.
 
 `machine/install.sh --check` reports `rex.service lacks the CPU weight drop-in` when `rex.service` is loaded without the drop-in.
 
@@ -339,3 +340,28 @@ systemctl --user daemon-reload
 ```
 
 Pass `--no-slice` to later installs, or they link the drop-in again. That flag skips the agent slice setup too.
+
+### Keep Rex from resuming Claude
+
+Rex can restore its panes after a restart and resume Claude Code in them. sfy starts and resumes every lead, worker and reviewer itself. A Claude session that Rex resumes on its own could start a lead twice, or run an agent outside sfy and outside `sfy-agents.slice`. So `machine/install.sh` turns off Rex's Claude resume rule with `rex.set("resume.trust.claude", false)`. Rex still restores its layouts, with a shell in each pane that held Claude.
+
+This also stops Rex from resuming your own Claude sessions in Rex on this machine. After a restart, run `claude --resume` in the pane yourself.
+
+The script runs these steps last, on macOS and Linux:
+
+1. It finds the Rex CLI the way `bin/sfy-rex which` does. Without one, it prints `skipped:` and changes nothing.
+2. It runs `rex config check machine/rex/lagom.lua`. A Rex without resume rules has no `rex.set` and rejects the file. That Rex cannot resume Claude either, so the script prints one `note:` line and leaves `~/.config/rex` as it is. After a Rex upgrade, the next install does the steps below.
+3. It links `machine/rex/lagom.lua` to `~/.config/rex/lagom.lua`.
+4. It adds this block at the end of `~/.config/rex/init.lua`:
+
+   ```lua
+   -- BEGIN lagom-factory: machine/install.sh writes this block
+   require("lagom")
+   -- END lagom-factory
+   ```
+
+A later install replaces only the lines between the two markers, in place. Your own lines in `init.lua` stay as they are, and a symlinked `init.lua` stays a link. When `init.lua` holds the begin marker without the end marker, the script prints an error and exits 1 without a change.
+
+`machine/install.sh --check` runs `rex config check` on `~/.config/rex/init.lua` and reports `Rex can resume Claude sessions on its own` unless the output lists the Claude rule as removed. For a Rex without resume rules, it prints a note and counts the row as ok. `--multiplexer tmux` skips the row.
+
+To undo it, delete the block from `~/.config/rex/init.lua` and remove `~/.config/rex/lagom.lua`. Later installs add the block again.
