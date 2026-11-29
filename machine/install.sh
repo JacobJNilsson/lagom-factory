@@ -16,8 +16,9 @@
 #   --clone-skills     clone agent-workflow into the skills folder when it is
 #                      missing. Without it, the script prints the clone
 #                      command and skips the skills
-#   --no-slice         skip running agents in sfy-agents.slice. With --check,
-#                      skip its row
+#   --no-slice         skip running agents in sfy-agents.slice and the CPU
+#                      weight drop-in for rex.service. With --check, skip
+#                      their rows
 #   home              home folder to install into, defaults to $HOME
 set -eu
 
@@ -85,6 +86,7 @@ if [ -z "$home" ]; then
 	exit 2
 fi
 [ -n "$skills_repo" ] || skills_repo=$home/.local/share/agent-workflow
+rex_dropin=$home/.config/systemd/user/rex.service.d/50-lagom.conf
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -256,6 +258,39 @@ install_slice() {
 	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
 }
 
+# rex_dropin_applied succeeds when the user manager reads this home's drop-in
+# for rex.service. DropInPaths lists the drop-in files, split by spaces.
+rex_dropin_applied() {
+	paths=$(user_systemctl show -p DropInPaths --value rex.service 2>/dev/null) || return 1
+	case " $paths " in
+	*" $rex_dropin "*) return 0 ;;
+	esac
+	return 1
+}
+
+# install_rex_weight links the drop-in that puts rex.service in app.slice with
+# CPUWeight=200. It never runs rex and never starts, stops or restarts a unit,
+# so a running Rex server keeps its place until the operator moves it. It skips
+# a home that unit_skip_reason rejects.
+install_rex_weight() {
+	if reason=$(unit_skip_reason); then
+		echo "skipped: the Rex service gets no CPU weight, because $reason"
+		return 0
+	fi
+	rex_fail() {
+		echo "error: the Rex weight does not apply: $1" >&2
+		exit 1
+	}
+	link "$repo/machine/systemd/rex.service.d/50-lagom.conf" "$rex_dropin" || rex_fail "cannot link the drop-in"
+	user_systemctl daemon-reload || rex_fail "systemctl --user daemon-reload failed"
+	state=$(load_state rex.service) || true
+	if [ "$state" != loaded ]; then
+		echo "note: rex.service is not loaded, so the Rex weight applies after rex server install"
+		return 0
+	fi
+	rex_dropin_applied || rex_fail "rex.service does not list $rex_dropin in DropInPaths"
+}
+
 # The probes. Each succeeds when its requirement holds. All of them go
 # through probe.
 
@@ -309,6 +344,14 @@ slice_ok() {
 	[ "$(probe load_state sfy.slice)" = loaded ] && [ "$(probe load_state sfy-agents.slice)" = loaded ]
 }
 
+# rex_weight_ok succeeds when systemctl is missing, when rex.service is not
+# loaded, or when rex.service reads this home's drop-in.
+rex_weight_ok() {
+	on_path systemctl || return 0
+	[ "$(probe load_state rex.service)" = loaded ] || return 0
+	probe rex_dropin_applied
+}
+
 # requirements prints the table that run_check reads, one row per line:
 #   probe|message|linux fix|darwin fix
 # An empty fix means that OS does not need the row. No field may contain "|".
@@ -348,6 +391,7 @@ requirements() {
 	if [ "$slice" = 1 ]; then
 		printf '%s|%s|%s|%s\n' "slice_ok" "agents do not run in sfy-agents.slice" \
 			"machine/install.sh, and upgrade sfy first if it refuses agent_prefix" ""
+		printf '%s|%s|%s|%s\n' "rex_weight_ok" "rex.service lacks the CPU weight drop-in" "machine/install.sh" ""
 	fi
 }
 
@@ -395,4 +439,5 @@ if [ "$skills" = 1 ]; then
 fi
 if [ "$slice" = 1 ]; then
 	install_slice
+	install_rex_weight
 fi

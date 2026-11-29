@@ -253,6 +253,7 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 - Eleven Go tools with `go install`: antislop, godebt, gofumpt, goimports, golines, gopls, staticcheck, mermaid-ascii, trim, glow (the renderer for `mdwatch`) and golangci-lint. The `TOOLS` list at the top of the script holds the versions. An upgrade is a one-line change.
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - On Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
+- On Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
 - Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. lfy links `defaults/` into the factory folder, so only agents of a lagom factory get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
 
 ### What it needs first
@@ -270,7 +271,7 @@ machine/install.sh
 
 Then run the root `./install.sh` and restart sfy. Add the Go bin folder to `PATH` if the script says so.
 
-Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--no-slice` skips the slice, and with `--check` it skips the slice row. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
+Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--no-slice` skips the slice and the Rex drop-in, and with `--check` it skips their rows. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
 
 Running it twice is safe. `go install` is idempotent, and a skill link that already points at the right folder changes nothing. A different file at a skill path moves to `<path>.bak`.
 
@@ -292,7 +293,7 @@ After the install, restart each factory: `lfy restart` in a lagom factory, `sfy 
 
 `bin/sfy-slice` sets `XDG_RUNTIME_DIR` to `/run/user/<uid>` when it is unset, then execs `systemd-run --user --scope` with `--expand-environment=no`. The command keeps the pid that sfy started. Without a user bus, the script exits 69 and runs nothing. Run `loginctl enable-linger` so the bus exists without a login.
 
-`sfy.slice` has `CPUWeight=10`. `sfy-agents.slice` sits inside it, with `CPUWeight=10` and `MemoryHigh=50%`. Weights only compare siblings, so the parent's weight against `app.slice` (weight 100) does the work. When both want all the CPU, the agents get about 9 percent of the user manager's share. Above half the RAM, the kernel slows the agents down. It does not kill them, and no `MemoryMax` applies. The weights do not put agents below a login session such as Rex's. The user manager as a whole and each session scope still compete 1 to 1. Checks may need a longer `check_timeout` on a busy machine.
+`sfy.slice` has `CPUWeight=10`. `sfy-agents.slice` sits inside it, with `CPUWeight=10` and `MemoryHigh=50%`. Weights only compare siblings, so the parent's weight against `app.slice` (weight 100) does the work. When both want all the CPU, the agents get about 9 percent of the user manager's share. Above half the RAM, the kernel slows the agents down. It does not kill them, and no `MemoryMax` applies. When Rex runs in a login session, the weights do not put agents below it. The user manager as a whole and each session scope still compete 1 to 1. When Rex runs as `rex.service`, it competes with the agents through `app.slice`. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu). Checks may need a longer `check_timeout` on a busy machine.
 
 `machine/install.sh --check` reports `agents do not run in sfy-agents.slice` when `systemctl` exists and the config link, the script or a loaded unit is missing.
 
@@ -306,3 +307,35 @@ systemctl --user daemon-reload
 ```
 
 Run the install with `--no-slice` afterwards, or it links them again.
+
+### Give the Rex service more CPU
+
+`rex server install` runs the Rex server as the systemd user service `rex.service`. The leads then run in that service's panes. On Linux, `machine/install.sh` links `machine/systemd/rex.service.d/50-lagom.conf` to `~/.config/systemd/user/rex.service.d/50-lagom.conf`. The drop-in sets `Slice=app.slice` and `CPUWeight=200`. The script runs this step after the slice steps, and it skips the same cases.
+
+The tree under `user@<uid>.service` then looks like this:
+
+```text
+app.slice                    CPUWeight=100
+  rex.service                CPUWeight=200
+    server/                  the Rex server
+    terminal-<id>/           a lead, or any other pane
+  sfy-web.service and the other services
+sfy.slice                    CPUWeight=10
+  sfy-agents.slice           CPUWeight=10
+    run-*.scope              one worker, reviewer or Check
+```
+
+`app.slice` against `sfy.slice` decides the agents' share. When both want all the CPU, `app.slice` gets about 91 percent of their combined share. The weight 200 puts Rex ahead of the other units in `app.slice`. A command that runs in a Rex pane without `sfy-slice`, such as a build in a shell, competes as part of Rex.
+
+The script runs `systemctl --user daemon-reload` after the link. It never runs `rex`, and it never starts, stops or restarts a unit. When `rex.service` is not loaded, the script prints that the weight applies after `rex server install`, and succeeds. When `rex.service` is loaded without the drop-in, the script prints `error: the Rex weight does not apply:` and exits 1. A running Rex server keeps its cgroup until it restarts as `rex.service`.
+
+`machine/install.sh --check` reports `rex.service lacks the CPU weight drop-in` when `rex.service` is loaded without the drop-in.
+
+To undo the weight, remove the drop-in:
+
+```sh
+rm ~/.config/systemd/user/rex.service.d/50-lagom.conf
+systemctl --user daemon-reload
+```
+
+Pass `--no-slice` to later installs, or they link the drop-in again. That flag skips the agent slice setup too.

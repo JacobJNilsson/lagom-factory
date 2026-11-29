@@ -60,7 +60,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
    gh auth refresh -h github.com -s workflow
    ```
 
-9. Install the Go tools and link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. The tools include golangci-lint v2.10.1 and antislop v1.4.1, so workers can run `make check`. The script also puts every agent in a low-priority CPU slice. That step needs sfy v0.12.0 or newer, systemd 254 or newer, and a user bus, so run `loginctl enable-linger` first. Pass `--no-slice` to skip it. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps.
+9. Install the Go tools and link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. The tools include golangci-lint v2.10.1 and antislop v1.4.1, so workers can run `make check`. The script also puts every agent in a low-priority CPU slice. That step needs sfy v0.12.0 or newer, systemd 254 or newer, and a user bus, so run `loginctl enable-linger` first. It also links a drop-in that gives `rex.service` more CPU weight. Pass `--no-slice` to skip both. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps.
 
    ```sh
    machine/install.sh --clone-skills
