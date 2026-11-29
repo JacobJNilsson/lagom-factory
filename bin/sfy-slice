@@ -1,0 +1,26 @@
+#!/bin/sh
+# Usage: sfy-slice COMMAND [ARG...]
+# Runs COMMAND in sfy-agents.slice, a systemd user slice with a low CPU
+# weight. sfy calls this script as agent_prefix, which machine/agents.toml
+# sets. The script execs systemd-run, and systemd-run --scope execs COMMAND,
+# so COMMAND keeps the pid that sfy started.
+# It exits 64 without a command and 69 without a user bus. It never runs
+# COMMAND outside the slice.
+if [ $# -eq 0 ]; then
+	echo "usage: sfy-slice COMMAND [ARG...]" >&2
+	exit 64
+fi
+
+# The sfy process may lack XDG_RUNTIME_DIR, and systemd-run --user needs it to
+# find the user bus.
+XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export XDG_RUNTIME_DIR
+if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
+	echo "sfy-slice: no user bus at $XDG_RUNTIME_DIR/bus. Check XDG_RUNTIME_DIR, log in, or run: loginctl enable-linger" >&2
+	exit 69
+fi
+# --expand-environment=no keeps each $ in a prompt or a Check command.
+# --description keeps the prompt out of the unit's description.
+exec systemd-run --user --scope --collect --quiet --no-ask-password \
+	--expand-environment=no --description="sfy agent" \
+	--slice=sfy-agents.slice -- "$@"

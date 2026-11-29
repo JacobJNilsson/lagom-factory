@@ -252,6 +252,7 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 
 - Eleven Go tools with `go install`: antislop, godebt, gofumpt, goimports, golines, gopls, staticcheck, mermaid-ascii, trim, glow (the renderer for `mdwatch`) and golangci-lint. The `TOOLS` list at the top of the script holds the versions. An upgrade is a one-line change.
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
+- On Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. lfy links `defaults/` into the factory folder, so only agents of a lagom factory get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
 
 ### What it needs first
@@ -269,6 +270,39 @@ machine/install.sh
 
 Then run the root `./install.sh` and restart sfy. Add the Go bin folder to `PATH` if the script says so.
 
-Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
+Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--no-slice` skips the slice, and with `--check` it skips the slice row. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
 
 Running it twice is safe. `go install` is idempotent, and a skill link that already points at the right folder changes nothing. A different file at a skill path moves to `<path>.bak`.
+
+### Run agents in a low-priority slice
+
+On Linux, `machine/install.sh` makes sfy start every worker, reviewer and Check in the systemd user slice `sfy-agents.slice`. The lead and the sfy process keep their priority. It needs sfy v0.12.0 or newer and systemd 254 or newer. Upgrade sfy first, because an older sfy refuses the `agent_prefix` key.
+
+The script runs these steps last and stops at the first failure:
+
+1. It links `bin/sfy-slice` to `~/.local/bin/sfy-slice`, and `machine/systemd/sfy.slice` and `machine/systemd/sfy-agents.slice` into `~/.config/systemd/user/`.
+2. It runs `systemctl --user daemon-reload` and checks that both units load.
+3. It runs `sfy-slice cat /proc/self/cgroup` and checks that the command ran in `sfy-agents.slice`.
+4. It runs `sfy config` against a temporary home that sets `agent_prefix`, to check that sfy accepts the key.
+5. It links `machine/agents.toml` to `~/.sfy/config.d/60-lagom-agents.toml`. That file sets `agent_prefix = ["~/.local/bin/sfy-slice"]`.
+
+A failure prints `error: agents do not run in the slice:` with the failed step, and the script exits 1 without the config link. The script skips the slice on macOS, without `systemctl`, and for a home other than `$HOME`, because the user manager reads units only from `$HOME`.
+
+After the install, restart each factory: `lfy restart` in a lagom factory, `sfy restart` in another. Running agents stay where they are until their factory restarts.
+
+`bin/sfy-slice` sets `XDG_RUNTIME_DIR` to `/run/user/<uid>` when it is unset, then execs `systemd-run --user --scope` with `--expand-environment=no`. The command keeps the pid that sfy started. Without a user bus, the script exits 69 and runs nothing. Run `loginctl enable-linger` so the bus exists without a login.
+
+`sfy.slice` has `CPUWeight=10`. `sfy-agents.slice` sits inside it, with `CPUWeight=10` and `MemoryHigh=50%`. Weights only compare siblings, so the parent's weight against `app.slice` (weight 100) does the work. When both want all the CPU, the agents get about 9 percent of the user manager's share. Above half the RAM, the kernel slows the agents down. It does not kill them, and no `MemoryMax` applies. The weights do not put agents below a login session such as Rex's. The user manager as a whole and each session scope still compete 1 to 1. Checks may need a longer `check_timeout` on a busy machine.
+
+`machine/install.sh --check` reports `agents do not run in sfy-agents.slice` when `systemctl` exists and the config link, the script or a loaded unit is missing.
+
+To undo the slice, remove the config link first, so no agent start needs the script:
+
+```sh
+rm ~/.sfy/config.d/60-lagom-agents.toml
+# restart each factory, then:
+rm ~/.local/bin/sfy-slice ~/.config/systemd/user/sfy.slice ~/.config/systemd/user/sfy-agents.slice
+systemctl --user daemon-reload
+```
+
+Run the install with `--no-slice` afterwards, or it links them again.

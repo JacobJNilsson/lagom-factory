@@ -2,7 +2,7 @@
 # Set up a machine for sfy workers and reviewers. Safe to run twice.
 # Usage: machine/install.sh [--check] [--multiplexer rex|tmux] [--no-tools]
 #                           [--no-skills] [--skills-repo DIR] [--clone-skills]
-#                           [home]
+#                           [--no-slice] [home]
 #   --check            install nothing, list what the machine lacks with the
 #                      fix for each item, and exit 1 when anything is missing.
 #                      On macOS it skips the Linux sandbox items.
@@ -16,7 +16,9 @@
 #   --clone-skills     clone agent-workflow into the skills folder when it is
 #                      missing. Without it, the script prints the clone
 #                      command and skips the skills
-#   home               home folder to install into, defaults to $HOME
+#   --no-slice         skip running agents in sfy-agents.slice. With --check,
+#                      skip its row
+#   home              home folder to install into, defaults to $HOME
 set -eu
 
 # One Go tool per line, as module@version. Change a version here to upgrade.
@@ -39,6 +41,7 @@ github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.10.1
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
 tools=1
 skills=1
+slice=1
 clone=0
 check=0
 mux=rex
@@ -59,6 +62,7 @@ while [ $# -gt 0 ]; do
 		;;
 	--no-tools) tools=0 ;;
 	--no-skills) skills=0 ;;
+	--no-slice) slice=0 ;;
 	--clone-skills) clone=1 ;;
 	--skills-repo)
 		if [ $# -lt 2 ]; then
@@ -83,7 +87,27 @@ fi
 [ -n "$skills_repo" ] || skills_repo=$home/.local/share/agent-workflow
 
 here=$(cd "$(dirname "$0")" && pwd)
-. "$here/../lib/link.sh"
+repo=$(dirname "$here")
+. "$repo/lib/link.sh"
+
+# machine_os prints the system name. The test hook CHECK_OS overrides it.
+machine_os() {
+	printf '%s\n' "${CHECK_OS:-$(uname -s 2>/dev/null || true)}"
+}
+
+# user_systemctl ARG... runs systemctl --user. The sfy process and a fresh
+# login may lack XDG_RUNTIME_DIR, which systemctl needs to find the user bus.
+user_systemctl() (
+	XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+	export XDG_RUNTIME_DIR
+	systemctl --user "$@"
+)
+
+# load_state UNIT prints the unit's LoadState, which is "loaded" when the user
+# manager has read its file.
+load_state() {
+	user_systemctl show -p LoadState --value "$1" 2>/dev/null
+}
 
 # probe CMD [ARG...] runs CMD in a subshell with the probe PATH (CHECK_PATH,
 # else PATH) and HOME set to the home argument. It returns the status of CMD.
@@ -170,6 +194,62 @@ install_skills() {
 	fi
 }
 
+# install_slice makes sfy run every agent and Check in sfy-agents.slice. It
+# links machine/agents.toml, which turns agent_prefix on, last and only after
+# each probe passes. It skips a system without systemd, and a home other than
+# $HOME, because the user manager reads units only from $HOME.
+install_slice() {
+	os=$(machine_os)
+	if [ "$os" != Linux ]; then
+		echo "skipped: agents run in no slice on $os"
+		return 0
+	fi
+	if ! command -v systemctl >/dev/null 2>&1; then
+		echo "skipped: systemctl is not on PATH, so agents run in no slice"
+		return 0
+	fi
+	if [ "$home" != "${HOME:-}" ]; then
+		echo "skipped: agents run in no slice, because the user manager reads units only from \$HOME, not $home"
+		return 0
+	fi
+	slice_fail() {
+		echo "error: agents do not run in the slice: $1" >&2
+		exit 1
+	}
+	units=$home/.config/systemd/user
+	link "$repo/bin/sfy-slice" "$home/.local/bin/sfy-slice" || slice_fail "cannot link sfy-slice"
+	for unit in sfy.slice sfy-agents.slice; do
+		link "$repo/machine/systemd/$unit" "$units/$unit" || slice_fail "cannot link $unit"
+	done
+
+	user_systemctl daemon-reload || slice_fail "systemctl --user daemon-reload failed"
+	for unit in sfy.slice sfy-agents.slice; do
+		state=$(load_state "$unit") || true
+		[ "$state" = loaded ] || slice_fail "$unit has LoadState '$state', not loaded"
+	done
+
+	out=$("$home/.local/bin/sfy-slice" cat /proc/self/cgroup 2>&1) || slice_fail "sfy-slice failed: $out"
+	case $out in
+	*/sfy.slice/sfy-agents.slice/*) ;;
+	*) slice_fail "sfy-slice ran a command outside sfy-agents.slice. It needs systemd 254 or newer. Its cgroup: $out" ;;
+	esac
+
+	# sfy config reads only config files. A temporary home keeps the real
+	# factories' settings out of the test.
+	tmphome=$(mktemp -d) || slice_fail "cannot make a temporary home"
+	trap 'rm -rf "$tmphome"' EXIT
+	mkdir "$tmphome/.sfy"
+	cp "$repo/machine/agents.toml" "$tmphome/.sfy/config.toml"
+	st=0
+	out=$(cd "$tmphome" && env -u SFY_NAME_PREFIX HOME="$tmphome" SFY_HOME="$tmphome/.sfy" sfy config 2>&1) || st=$?
+	rm -rf "$tmphome"
+	trap - EXIT
+	[ "$st" = 0 ] || slice_fail "sfy config refused agent_prefix, so upgrade sfy to v0.12.0 or newer: $out"
+
+	link "$repo/machine/agents.toml" "$home/.sfy/config.d/60-lagom-agents.toml" || slice_fail "cannot link agents.toml"
+	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
+}
+
 # The probes. Each succeeds when its requirement holds. All of them go
 # through probe.
 
@@ -215,6 +295,14 @@ gh_workflow() {
 	return 1
 }
 
+# slice_ok succeeds when systemctl is missing, or when agents run in
+# sfy-agents.slice: the config link and the script exist and both units load.
+slice_ok() {
+	on_path systemctl || return 0
+	[ -e "$home/.sfy/config.d/60-lagom-agents.toml" ] && [ -x "$home/.local/bin/sfy-slice" ] || return 1
+	[ "$(probe load_state sfy.slice)" = loaded ] && [ "$(probe load_state sfy-agents.slice)" = loaded ]
+}
+
 # requirements prints the table that run_check reads, one row per line:
 #   probe|message|linux fix|darwin fix
 # An empty fix means that OS does not need the row. No field may contain "|".
@@ -251,6 +339,10 @@ requirements() {
 	printf '%s|%s|%s|%s\n' "git_identity" "no global git identity" "$fix" "$fix"
 	fix="gh auth refresh -h github.com -s workflow"
 	printf '%s|%s|%s|%s\n' "gh_workflow" "the gh token lacks the workflow scope" "$fix" "$fix"
+	if [ "$slice" = 1 ]; then
+		printf '%s|%s|%s|%s\n' "slice_ok" "agents do not run in sfy-agents.slice" \
+			"machine/install.sh, and upgrade sfy first if it refuses agent_prefix" ""
+	fi
 }
 
 # run_check reports each missing item with its fix. Exits 1 when any is missing.
@@ -266,7 +358,7 @@ run_check() {
 		echo "  fix: $2"
 		missing=1
 	}
-	os=${CHECK_OS:-$(uname -s 2>/dev/null || true)}
+	os=$(machine_os)
 	gobin=$(go_bin_dir 2>/dev/null) || gobin=$home/go/bin
 	# The loop reads a here-document and not a pipe, so it keeps $missing.
 	while IFS='|' read -r probe_cmd message linux_fix darwin_fix; do
@@ -294,4 +386,7 @@ if [ "$tools" = 1 ]; then
 fi
 if [ "$skills" = 1 ]; then
 	install_skills
+fi
+if [ "$slice" = 1 ]; then
+	install_slice
 fi
