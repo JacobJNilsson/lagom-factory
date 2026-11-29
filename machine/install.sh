@@ -194,22 +194,28 @@ install_skills() {
 	fi
 }
 
-# install_slice makes sfy run every agent and Check in sfy-agents.slice. It
-# links machine/agents.toml, which turns agent_prefix on, last and only after
-# each probe passes. It skips a system without systemd, and a home other than
-# $HOME, because the user manager reads units only from $HOME.
-install_slice() {
+# unit_skip_reason prints why the install takes no systemd user units for this
+# home, and succeeds. It prints nothing and fails when the home can take units.
+# The user manager reads units only from $HOME, so another home takes none.
+unit_skip_reason() {
 	os=$(machine_os)
 	if [ "$os" != Linux ]; then
-		echo "skipped: agents run in no slice on $os"
-		return 0
+		echo "this is $os, not Linux"
+	elif ! command -v systemctl >/dev/null 2>&1; then
+		echo "systemctl is not on PATH"
+	elif [ "$home" != "${HOME:-}" ]; then
+		echo "the user manager reads units only from \$HOME, not $home"
+	else
+		return 1
 	fi
-	if ! command -v systemctl >/dev/null 2>&1; then
-		echo "skipped: systemctl is not on PATH, so agents run in no slice"
-		return 0
-	fi
-	if [ "$home" != "${HOME:-}" ]; then
-		echo "skipped: agents run in no slice, because the user manager reads units only from \$HOME, not $home"
+}
+
+# install_slice makes sfy run every agent and Check in sfy-agents.slice. It
+# links machine/agents.toml, which turns agent_prefix on, last and only after
+# each probe passes. It skips a home that unit_skip_reason rejects.
+install_slice() {
+	if reason=$(unit_skip_reason); then
+		echo "skipped: agents run in no slice, because $reason"
 		return 0
 	fi
 	slice_fail() {
