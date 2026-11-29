@@ -28,8 +28,16 @@ mark_end=$(printf '\342\200\213')
 # glow drops colours when stdout is not a terminal, so force them on.
 export CLICOLOR_FORCE=1 COLORTERM=truecolor
 
+# stop_watcher ends the direct children of the watcher in $w, then the watcher.
+# pkill -P reaches the sleep and the subshells of the key check.
+# A stat, stty or cut deeper down can still finish after the stop.
+stop_watcher() {
+	pkill -P "$w" 2>/dev/null
+	kill "$w" 2>/dev/null
+}
+
 cleanup() {
-	[ -z "$w" ] || kill "$w" 2>/dev/null
+	[ -z "$w" ] || stop_watcher
 	rm -f "$tmp" "$tmp".*
 }
 trap 'cleanup' EXIT
@@ -210,7 +218,7 @@ while :; do
 	) &
 	w=$!
 	less -R -S -c "$tmp"
-	kill "$w" 2>/dev/null
+	stop_watcher
 	w=""
 	n=$((n + 1))
 	[ -z "$passes" ] || [ "$n" -lt "$passes" ] || break
