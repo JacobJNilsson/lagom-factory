@@ -218,17 +218,128 @@ config_path() {
 	[ -n "$cfg" ] || cfg=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
 }
 
+# safe_git DIR ARGS... runs git in DIR with settings that the repo's config
+# and the caller's environment cannot change. Agents can write the folders
+# that lagom-trust inspects, so git must start no hook, monitor or login
+# program there. The subshell keeps the unset variables in the caller.
+safe_git() {
+	(
+		dir=$1
+		shift
+		unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
+			GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE \
+			GIT_PREFIX GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+		GIT_CONFIG_NOSYSTEM=1
+		GIT_TERMINAL_PROMPT=0
+		export GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT
+		exec git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+			-c protocol.file.allow=never -c protocol.ext.allow=never \
+			-c credential.helper= -c core.sshCommand=false -C "$dir" "$@"
+	)
+}
+
+# physical PATH prints PATH with every link resolved. It fails when PATH is no
+# folder.
+physical() {
+	(cd "$1" 2>/dev/null && pwd -P)
+}
+
+# gitfile_target FILE prints the folder that a .git file names, with a
+# relative path read from the file's own folder. It fails when FILE has no
+# gitdir line.
+gitfile_target() {
+	target=$(sed -n '1s/^gitdir: //p' "$1") || return 1
+	[ -n "$target" ] || return 1
+	case $target in
+	/*) ;;
+	*) target=${1%/*}/$target ;;
+	esac
+	physical "$target"
+}
+
+# worktree_link_ok DIR GITDIR succeeds when GITDIR, a folder under
+# <common>/worktrees, links back to a .git file at or above DIR, and that file
+# names GITDIR again. Both links must agree, because an agent can write a
+# worktree's .git file.
+worktree_link_ok() {
+	wt_dir=$1 wt_git=$2
+	for p in "${wt_git%/*}" "$wt_git"; do
+		[ -d "$p" ] && [ ! -L "$p" ] || return 1
+	done
+	wt_git=$(physical "$wt_git") || return 1
+	[ -f "$wt_git/gitdir" ] && [ ! -L "$wt_git/gitdir" ] || return 1
+	back=$(sed -n '1p' "$wt_git/gitdir")
+	case $back in
+	*/.git) ;;
+	*) return 1 ;;
+	esac
+	case $back in
+	/*) ;;
+	*) back=$wt_git/$back ;;
+	esac
+	[ -f "$back" ] && [ ! -L "$back" ] || return 1
+	top=$(physical "${back%/.git}") || return 1
+	case $wt_dir/ in
+	"$top"/*) ;;
+	*) return 1 ;;
+	esac
+	named=$(gitfile_target "$top/.git") || return 1
+	[ "$named" = "$wt_git" ]
+}
+
+# inside_dot_git DIR succeeds when DIR or one of its parents holds a .git
+# entry of any kind.
+inside_dot_git() {
+	d=$1
+	while :; do
+		[ -e "$d/.git" ] || [ -L "$d/.git" ] && return 0
+		[ "$d" != / ] || return 1
+		d=$(dirname "$d")
+	done
+}
+
+# skip_broken DIR prints why sync and add leave DIR out, and fails.
+skip_broken() {
+	echo "lagom-trust: skipped $1: its git link does not match its repo" >&2
+	return 1
+}
+
 # repo_root DIR prints the folder that Claude Code keys trust on: the main
-# checkout of the git repo that holds DIR, or DIR itself outside a repo. For a
-# worktree, git names the main checkout's .git folder as the common dir.
+# checkout of the git repo that holds DIR, or DIR itself outside a repo, in a
+# submodule or in a bare repo. It reads the git folder with --absolute-git-dir,
+# because --git-common-dir follows a commondir file that an agent can write.
+# It fails with a note on stderr when DIR belongs to a repo whose git links do
+# not match.
 repo_root() {
-	common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
-		(cd "$1" && pwd -P)
-		return
+	dir=$(physical "$1") || return 1
+	gitdir=$(safe_git "$dir" rev-parse --absolute-git-dir 2>/dev/null) || {
+		! inside_dot_git "$dir" || skip_broken "$dir" || return 1
+		printf '%s\n' "$dir"
+		return 0
 	}
-	case $common in
-	*/.git) (cd "${common%/.git}" && pwd -P) ;;
-	*) (cd "$1" && pwd -P) ;;
+	parent=${gitdir%/*}
+	case ${parent##*/} in
+	worktrees)
+		worktree_link_ok "$dir" "$gitdir" || skip_broken "$dir" || return 1
+		common=$(physical "$parent/..") || return 1
+		case $common in
+		*/.git) physical "${common%/.git}" ;;
+		*) printf '%s\n' "$dir" ;;
+		esac
+		return
+		;;
+	esac
+	case $gitdir in
+	*/.git)
+		# A .git file in DIR can name the .git folder of any repo. Only a
+		# .git folder at or above DIR names the repo that holds DIR.
+		top=$(physical "$parent") || skip_broken "$dir" || return 1
+		case $dir/ in
+		"$top"/*) printf '%s\n' "$top" ;;
+		*) skip_broken "$dir" ;;
+		esac
+		;;
+	*) printf '%s\n' "$dir" ;;
 	esac
 }
 
@@ -241,15 +352,20 @@ factory_folders() {
 		r=$(awk '/^## /{ on = ($0 ~ /^## Repo[[:space:]]*$/); next } on && NF { print; exit }' "$t")
 		[ -n "$r" ] || continue
 		if [ -d "$r" ]; then
-			repo_root "$r"
+			repo_root "$r" || continue
 		else
 			echo "lagom-trust: skipped $r from $t: no such folder" >&2
 		fi
 	done
 	for d in "$SFY_HOME"/repos/*/ "$SFY_HOME"/work/*/; do
 		[ -d "$d" ] || continue
-		git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || continue
-		repo_root "$d"
+		# A plain folder, such as the folder of a task without a repo, is
+		# covered by work. A folder with its own .git that git cannot read
+		# goes on to repo_root, which notes the skip.
+		if ! safe_git "$d" rev-parse --git-dir >/dev/null 2>&1; then
+			[ -e "$d.git" ] || [ -L "$d.git" ] || continue
+		fi
+		repo_root "$d" || continue
 	done
 	if [ -d "$SFY_HOME/work" ]; then
 		(cd "$SFY_HOME/work" && pwd -P)
@@ -340,7 +456,10 @@ add() {
 	shift
 	config_flag "$@"
 	[ -d "$repo" ] || die $EX_REFUSED "no folder $repo"
-	mark "$(repo_root "$repo")"
+	# A failed command substitution in an argument does not stop the script,
+	# so the root is stored and checked first.
+	root=$(repo_root "$repo") || exit $EX_REFUSED
+	mark "$root"
 }
 
 [ $# -ge 1 ] || usage

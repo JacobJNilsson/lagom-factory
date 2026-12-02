@@ -47,6 +47,22 @@ A task without a repo, such as a plan task, runs in a plain folder under `<sfy_h
 
 `lagom-trust add <repo>` marks one repo. For a worktree it marks the main checkout. The [README](../README.md#folder-trust) lists the commands, their output and their exit codes.
 
+## How lagom-trust reads a repo
+
+Agents can write the folders that `lagom-trust` inspects. A folder's `.git` entry therefore must not decide on its own which repo becomes trusted.
+
+`lagom-trust` runs each git call with fixed settings. It turns off hooks, the file system monitor, the `file` and `ext` protocols, credential helpers and the ssh command. It removes the git variables that name another repo or add config, and it skips the system config. Git still reads the config that it finds in the folder.
+
+It asks git for the folder's own git folder with `rev-parse --absolute-git-dir`. It never asks for the common git folder, because git reads that from a `commondir` file that an agent can write. It then picks the key this way:
+
+1. A worktree's git folder, `<common>/worktrees/<name>`, counts only when both links agree. Its `gitdir` file must name a regular `.git` file at or above the folder, and that `.git` file must name the same git folder. The key is then the main checkout.
+2. A `.git` folder counts only when the folder sits inside the repo that holds it. The key is that repo's root.
+3. A submodule, a bare repo or a folder outside git keeps itself as the key.
+
+When the links do not agree, or git fails in a folder that has a `.git` entry, `lagom-trust` prints `lagom-trust: skipped <dir>: its git link does not match its repo` on stderr. `sync` leaves that folder out and marks the others. `add` exits 1 and leaves the config unchanged.
+
+These checks do not cover a process that changes the links while `lagom-trust` runs. An agent that can write a repo's git folder can also write both links of a worktree in that repo.
+
 ## Why an edit of the config file is safe enough
 
 Claude Code itself writes `.claude.json` often, so a running session can write the file at the same time as `lagom-trust`. `lagom-trust` keeps the risk small in three ways:

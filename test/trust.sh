@@ -269,6 +269,148 @@ printf '{ not json' >"$tmp/broken.json"
 sync_run "add refuses a broken config" 1 add "$new" --config "$tmp/broken.json"
 if [ "$(cat "$tmp/broken.json")" = "{ not json" ]; then ok "add leaves a broken config as it was"; else bad "add changed the broken config"; fi
 sync_run "add refuses a missing folder" 1 add "$tmp/nothing" --config "$cfg"
+
+# --- git links
+#
+# sync and add trust a repo only through git links that agree. A worktree's
+# .git file must name a git folder whose gitdir file names that .git file
+# again. A .git file that names a .git folder must sit inside that repo.
+# Other folders keep the result they had before the check.
+
+# expect_root DESCRIPTION WANT: check that the last add marked WANT.
+expect_root() {
+  got=$(sed -e 's/^trusted: //' -e 's/^ok: \(.*\) is trusted$/\1/' "$tmp/out")
+  if [ "$got" = "$2" ]; then ok "$1"; else bad "$1: got '$got', want '$2'"; fi
+}
+
+# expect_skip DESCRIPTION DIR: check that the last run noted DIR as skipped.
+expect_skip() {
+  if grep -Fqx "lagom-trust: skipped $2: its git link does not match its repo" "$tmp/err"; then
+    ok "$1"
+  else
+    bad "$1: err '$(cat "$tmp/err")'"
+  fi
+}
+
+# Two empty repos that no task uses. work/t4 has a .git file that names the
+# first one's .git folder. work/t5 has a .git file that names a worktree
+# folder of the second one, whose gitdir file names another folder.
+spare=$tmp/src/spare
+spare2=$tmp/src/spare2
+mkdir -p "$spare" "$spare2" "$sfy_home/work/t4" "$sfy_home/work/t5" "$tmp/elsewhere"
+git_q -C "$spare" init
+git_q -C "$spare2" init
+spare=$(cd "$spare" && pwd -P)
+spare2=$(cd "$spare2" && pwd -P)
+printf 'gitdir: %s/.git\n' "$spare" >"$sfy_home/work/t4/.git"
+mkdir -p "$spare2/.git/worktrees/t5"
+printf '../..\n' >"$spare2/.git/worktrees/t5/commondir"
+printf 'ref: refs/heads/main\n' >"$spare2/.git/worktrees/t5/HEAD"
+printf '%s/.git\n' "$tmp/elsewhere" >"$spare2/.git/worktrees/t5/gitdir"
+printf 'gitdir: %s/.git/worktrees/t5\n' "$spare2" >"$sfy_home/work/t5/.git"
+t4=$(cd "$sfy_home/work/t4" && pwd -P)
+t5=$(cd "$sfy_home/work/t5" && pwd -P)
+
+cfg2=$tmp/scratch-config2.json
+printf '{}\n' >"$cfg2"
+sync_run "sync with mismatched links" 0 sync --config "$cfg2"
+trusted=$(jq -r '.projects | keys[]' "$cfg2" | sort)
+if [ "$trusted" = "$want" ]; then ok "sync trusts the other folders and neither spare repo"; else bad "sync trusted '$trusted', want '$want'"; fi
+expect_skip "sync notes a .git file that names another repo" "$t4"
+expect_skip "sync notes a worktree whose back link differs" "$t5"
+
+before=$(cksum <"$cfg")
+sync_run "add refuses a .git file that names another repo" 1 add "$sfy_home/work/t4" --config "$cfg"
+expect_skip "add notes the .git file" "$t4"
+sync_run "add refuses a wrong back link" 1 add "$sfy_home/work/t5" --config "$cfg"
+expect_skip "add notes the back link" "$t5"
+if [ "$(cksum <"$cfg")" = "$before" ]; then ok "a refused add leaves the config unchanged"; else bad "a refused add changed the config"; fi
+rm -r "$sfy_home/work/t4" "$sfy_home/work/t5"
+
+# A main checkout whose .git folder holds a commondir file that names a second
+# repo. The key stays the checkout.
+main=$tmp/src/main
+mkdir -p "$main"
+git_q -C "$main" init
+main=$(cd "$main" && pwd -P)
+printf '%s/.git\n' "$spare" >"$main/.git/commondir"
+sync_run "add a checkout with a commondir file" 0 add "$main" --config "$cfg"
+expect_root "commondir does not change the key" "$main"
+
+# A worktree whose two links hold relative paths, as git 2.48 and newer can
+# write them.
+rel=$(dirname "$src")/wt-rel
+git_q -C "$src" worktree add "$rel" -b task-rel
+printf 'gitdir: ../app/.git/worktrees/wt-rel\n' >"$rel/.git"
+printf '../../../../wt-rel/.git\n' >"$src/.git/worktrees/wt-rel/gitdir"
+sync_run "add a worktree with relative links" 0 add "$rel" --config "$cfg"
+expect_root "a relative worktree marks its main checkout" "$src"
+
+mkdir "$src/sub"
+sync_run "add a subfolder" 0 add "$src/sub" --config "$cfg"
+expect_root "a subfolder marks its repo" "$src"
+
+super=$tmp/src/super
+mkdir -p "$super"
+git_q -C "$super" init
+git_q -C "$super" -c protocol.file.allow=always submodule add "$src" mod
+super=$(cd "$super" && pwd -P)
+sync_run "add a submodule" 0 add "$super/mod" --config "$cfg"
+expect_root "a submodule marks itself" "$super/mod"
+
+bare=$tmp/src/bare.git
+git_q init --bare "$bare"
+bare=$(cd "$bare" && pwd -P)
+sync_run "add a bare repo" 0 add "$bare" --config "$cfg"
+expect_root "a bare repo marks itself" "$bare"
+
+spaced="$tmp/src/with space"
+mkdir -p "$spaced"
+git_q -C "$spaced" init
+git_q -C "$spaced" commit --allow-empty -m init
+spaced=$(cd "$spaced" && pwd -P)
+git_q -C "$spaced" worktree add "$tmp/src/space wt" -b task-space
+sync_run "add a worktree of a repo with spaces" 0 add "$tmp/src/space wt" --config "$cfg"
+expect_root "a path with spaces marks its main checkout" "$spaced"
+
+# A fake git records its arguments and the GIT_ variables it sees, one line
+# per call, then runs the real git. sync runs with git variables set, and
+# each recorded call must carry the fixed settings and none of them.
+real_git=$(command -v git)
+mkdir "$tmp/gitbin"
+cat >"$tmp/gitbin/git" <<'STUB'
+#!/bin/sh
+{
+  printf 'git'
+  for a in "$@"; do printf ' %s' "$a"; done
+  printf ' ENV '
+  env | grep '^GIT_' | sort | tr '\n' ' '
+  echo
+} >>"$TRUST_GIT_LOG"
+exec "$TRUST_REAL_GIT" "$@"
+STUB
+chmod +x "$tmp/gitbin/git"
+: >"$tmp/git.log"
+rc=0
+TRUST_GIT_LOG=$tmp/git.log TRUST_REAL_GIT=$real_git PATH="$tmp/gitbin:$PATH" \
+  GIT_DIR=$tmp/nowhere GIT_WORK_TREE=$tmp/nowhere GIT_INDEX_FILE=$tmp/nowhere \
+  GIT_COMMON_DIR=$tmp/nowhere GIT_OBJECT_DIRECTORY=$tmp/nowhere \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES=$tmp/nowhere GIT_NAMESPACE=x GIT_PREFIX=x \
+  GIT_CONFIG_PARAMETERS="'user.name'='x'" GIT_CONFIG_COUNT=0 \
+  GIT_CONFIG_NOSYSTEM=0 GIT_TERMINAL_PROMPT=1 \
+  SFY_HOME="$sfy_home" HOME="$tmp/home" sh "$script" sync --config "$cfg2" >"$tmp/out" 2>"$tmp/err" || rc=$?
+if [ "$rc" = 0 ]; then ok "sync with git variables set"; else bad "sync with git variables set: rc=$rc err '$(cat "$tmp/err")'"; fi
+calls=$(wc -l <"$tmp/git.log")
+prefix="git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=never -c protocol.ext.allow=never -c credential.helper= -c core.sshCommand=false -C "
+with_prefix=$(grep -c -F -- "$prefix" "$tmp/git.log" || true)
+with_env=$(grep -F ' GIT_CONFIG_NOSYSTEM=1 ' "$tmp/git.log" | grep -c -F ' GIT_TERMINAL_PROMPT=0 ' || true)
+inherited=$(grep -c -E ' (GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_COMMON_DIR|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_NAMESPACE|GIT_PREFIX|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT)=' "$tmp/git.log" || true)
+if [ "$calls" -gt 0 ] && [ "$with_prefix" = "$calls" ] && [ "$with_env" = "$calls" ] && [ "$inherited" = 0 ]; then
+  ok "every git call has the fixed settings and no inherited git variable ($calls calls)"
+else
+  bad "git calls: $calls, with settings $with_prefix, with env $with_env, with inherited variables $inherited: $(cat "$tmp/git.log")"
+fi
+
 sfy_home=$tmp/no-factory
 sync_run "sync needs SFY_HOME to exist" 64 sync --config "$cfg"
 
