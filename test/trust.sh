@@ -19,10 +19,36 @@ bad() {
 }
 
 # The fakes print $SCREENS/<agent> for a capture and record every call. rex
-# names the agent with -w, tmux with -t =<agent>:.
+# names the agent with -w, tmux with -t =<agent>:. Each file in $SCREENS is a
+# pane that the listing shows. With LIST_FAIL set, the listing fails the way
+# it does when the Rex session or the tmux server does not exist.
+#
+# rex window ls --json prints the sample in rex-window-ls.json from a real
+# Rex, with the session's label and one window per screen file of that
+# session added. The sample's own windows are a shell and an agent of another
+# factory, so pending must capture neither.
 cat >"$tmp/bin/rex" <<'STUB'
 #!/bin/sh
 echo "rex $*" >>"$CALLS"
+case " $* " in
+*" window ls "*" --json "*)
+  s=
+  while [ $# -gt 0 ]; do [ "$1" = -s ] && s=$2; shift; done
+  [ -z "${LIST_FAIL:-}" ] || { echo "Error: session target \"$s\" not found" >&2; exit 3; }
+  set --
+  for f in "$SCREENS"/*; do
+    [ -f "$f" ] || continue
+    n=${f##*/}
+    # The session rule of bin/sfy-rex.
+    p=${n%%worker-*}
+    [ "$p" != "$n" ] || p=${n%%review-*}
+    [ "$p" != "$n" ] || p=
+    [ "${p:-sfy-}agents" != "$s" ] || set -- "$@" "$n"
+  done
+  exec jq --arg s "$s" '.label = $s | .windows += ($ARGS.positional | map({window_id: ("window:" + .), label: .}))' \
+    --args "$@" <"$REX_LS"
+  ;;
+esac
 w=
 while [ $# -gt 0 ]; do [ "$1" = -w ] && w=$2; shift; done
 cat "$SCREENS/$w" 2>/dev/null || { echo "not found" >&2; exit 1; }
@@ -30,6 +56,11 @@ STUB
 cat >"$tmp/bin/tmux" <<'STUB'
 #!/bin/sh
 echo "tmux $*" >>"$CALLS"
+if [ "$1" = list-sessions ]; then
+  [ -z "${LIST_FAIL:-}" ] || { echo "no server running on /tmp/tmux-1000/default" >&2; exit 1; }
+  ls "$SCREENS"
+  exit 0
+fi
 t=
 while [ $# -gt 0 ]; do [ "$1" = -t ] && t=$2; shift; done
 t=${t#=}
@@ -45,7 +76,8 @@ exit 0
 STUB
 chmod +x "$tmp/bin/rex" "$tmp/bin/tmux" "$tmp/bin/sfy"
 SFY_CONFIG_OUT=$tmp/sfy-config
-export SFY_CONFIG_OUT
+REX_LS=$screens/rex-window-ls.json
+export SFY_CONFIG_OUT REX_LS
 
 # run DESCRIPTION EXPECTED-RC EXPECTED-CALLS ARGS...: run the script with the
 # fakes and check the exit code and the recorded calls. Stdout goes to
@@ -110,7 +142,11 @@ cp "$screens/prompt.txt" "$tmp/screen/worker-t3"
 cp "$screens/dialog.txt" "$tmp/screen/main"
 
 cap() { echo "rex --autostart=false capture -s sfy-agents -w $1 --unwrap --trim"; }
-all_caps="$(cap review-t2-1)
+# pending lists the windows once, then captures each agent that has one. The
+# main window is listed but never captured.
+list_call="rex --autostart=false window ls -s sfy-agents --json"
+all_caps="$list_call
+$(cap review-t2-1)
 $(cap worker-t1)
 $(cap worker-t3)"
 
@@ -120,12 +156,34 @@ worker-t1	/home/user/src/example-repo"
 run "pending --json" 0 "$all_caps" pending --json
 expect_out "pending JSON output" '[{"agent":"review-t2-1","folder":"/home/user/src/other repo"},{"agent":"worker-t1","folder":"/home/user/src/example-repo"}]'
 
-rm "$tmp/screen/worker-t1" "$tmp/screen/review-t2-1"
+cp "$screens/prompt.txt" "$tmp/screen/worker-t1"
+cp "$screens/prompt.txt" "$tmp/screen/review-t2-1"
 run "pending with no dialog" 0 "$all_caps" pending --json
 expect_out "pending JSON with no dialog" '[]'
 run "pending text with no dialog" 0 "$all_caps" pending
 expect_out "pending text with no dialog prints nothing" ""
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
+cp "$screens/dialog-old.txt" "$tmp/screen/review-t2-1"
+
+# Session folders of ended agents outnumber the windows. Only a listed
+# window costs a capture.
+i=100
+while [ $i -lt 150 ]; do
+  mkdir "$sfy_home/sessions/worker-t$i"
+  i=$((i + 1))
+done
+run "pending captures no agent without a pane" 0 "$all_caps" pending --json
+expect_out "pending JSON with ended agents" '[{"agent":"review-t2-1","folder":"/home/user/src/other repo"},{"agent":"worker-t1","folder":"/home/user/src/example-repo"}]'
+rm -r "$sfy_home"/sessions/worker-t1[0-4][0-9]
+
+LIST_FAIL=1
+export LIST_FAIL
+run "pending lists nothing when the listing fails" 0 "$list_call" pending --json
+expect_out "pending JSON when the listing fails" '[]'
+run "pending with tmux and no server" 0 "tmux list-sessions -F #{session_name}" pending --json --multiplexer tmux
+expect_out "pending JSON with no tmux server" '[]'
+unset LIST_FAIL
+cp "$screens/prompt.txt" "$tmp/screen/review-t2-1"
 
 run "accept sends one enter" 0 "$(cap worker-t1)
 rex --autostart=false send-key -s sfy-agents -w worker-t1 enter" accept worker-t1 /home/user/src/example-repo
@@ -152,7 +210,8 @@ cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
 run "tmux accept by flag" 0 "tmux capture-pane -p -J -t =worker-t1:
 tmux send-keys -t =worker-t1: Enter" accept worker-t1 /home/user/src/example-repo --multiplexer tmux
 printf 'max_workers = 4   (defaults/config.toml)\nmultiplexer = "tmux"   (config.d/50-lagom-tmux.toml)\n' >"$SFY_CONFIG_OUT"
-run "tmux pending from sfy config" 0 "tmux capture-pane -p -J -t =review-t2-1:
+run "tmux pending from sfy config" 0 "tmux list-sessions -F #{session_name}
+tmux capture-pane -p -J -t =review-t2-1:
 tmux capture-pane -p -J -t =worker-t1:
 tmux capture-pane -p -J -t =worker-t3:" pending --json
 expect_out "tmux pending JSON" '[{"agent":"worker-t1","folder":"/home/user/src/example-repo"}]'

@@ -211,13 +211,13 @@ With Rex, an agent's pane is the window named after the agent in the session `<p
 
 The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the cursor on option 1, "Yes". A dialog with the cursor on another option does not count.
 
-`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It skips an agent whose pane is missing. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
+`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `rex window ls --json` for each agents session or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. With Rex, `pending` needs `jq`. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. That call is fast from the sfy release that adds `sfy config --env-tokens`. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
 
 ```json
 [{"agent":"worker-t3","folder":"/home/user/src/example-repo"}]
 ```
 
-`pending` exits 0, also when no agent waits. It exits 64 on a usage error or a missing `SFY_HOME`, and 3 when it cannot find Rex.
+`pending` exits 0, also when no agent waits. It exits 64 on a usage error or a missing `SFY_HOME`, and 3 when it cannot find Rex, or `jq` with Rex.
 
 `lagom-trust accept AGENT FOLDER [--multiplexer rex|tmux]` captures the agent's pane again. It sends one Enter to that pane only when the dialog still shows, names `FOLDER` exactly and has the cursor on "Yes". It sends no other input and touches no other pane. Pass the folder as `pending` printed it. It prints `accepted: AGENT FOLDER` on success. Each refusal prints a short reason on stderr. The exit codes:
 
