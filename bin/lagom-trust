@@ -74,7 +74,9 @@ detect() {
 # multiplexer sets $mux from --multiplexer, else the multiplexer line of
 # sfy config, else rex. sfy config merges every layer (the factory folder, its
 # config.d and the .sfy folders of the walk), so lagom-trust never reads a
-# config file itself. It runs with the caller's SFY_HOME.
+# config file itself. It runs with the caller's SFY_HOME. sfy config reads
+# files only, so the call is cheap. An sfy before the release that moved the
+# env-token check to sfy config --env-tokens is still slow here.
 multiplexer() {
 	mux=$1
 	if [ -z "$mux" ] && command -v sfy >/dev/null 2>&1; then
@@ -103,7 +105,10 @@ need_home() {
 agents() {
 	for d in "$SFY_HOME"/sessions/*/; do
 		[ -d "$d" ] || continue
-		a=$(basename "$d")
+		# Parameter expansion instead of basename, because a factory can
+		# hold a thousand folders and each basename call is a fork.
+		d=${d%/}
+		a=${d##*/}
 		case $a in *worker-* | *review-*) printf '%s\n' "$a" ;; esac
 	done
 }
@@ -128,6 +133,25 @@ capture() {
 	else
 		tmux capture-pane -p -J -t "=$1:"
 	fi
+}
+
+# panes AGENT... prints the name of each window or tmux session that the
+# multiplexer has, one per line. With Rex it lists each agents session of the
+# given agents once, and a Rex window's label is its name. A failed listing
+# prints nothing, because a missing session or server holds no pane.
+panes() {
+	if [ "$mux" = rex ]; then
+		for s in $(for a in "$@"; do
+			agents_session "$a"
+			printf '%s\n' "$session"
+		done | sort -u); do
+			"$rex" --autostart=false window ls -s "$s" --json 2>/dev/null |
+				jq -r '.windows[].label' 2>/dev/null
+		done
+	else
+		tmux list-sessions -F '#{session_name}' 2>/dev/null
+	fi
+	return 0
 }
 
 # press_enter NAME sends the one accept key to the agent's pane.
@@ -166,10 +190,22 @@ pending() {
 	done
 	need_home
 	multiplexer "$muxflag"
+	[ "$mux" != rex ] || command -v jq >/dev/null 2>&1 || die $EX_PANE "jq not found; install it"
+	all=$(agents)
+	# Most session folders belong to agents that ended and have no pane.
+	# pending lists the panes once, so those agents cost no capture call.
+	nl='
+'
+	# shellcheck disable=SC2086
+	listed=$nl$(panes $all)$nl
 	first=1
 	[ -z "$json" ] || printf '['
-	for a in $(agents); do
-		# A pane that is gone has no dialog, so it is skipped.
+	for a in $all; do
+		case $listed in
+		*"$nl$a$nl"*) ;;
+		*) continue ;;
+		esac
+		# A pane that closed after the listing has no dialog, so it is skipped.
 		screen=$(capture "$a" 2>/dev/null) || continue
 		folder=$(printf '%s\n' "$screen" | detect) || continue
 		if [ -n "$json" ]; then
