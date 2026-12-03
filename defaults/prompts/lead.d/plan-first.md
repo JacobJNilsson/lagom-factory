@@ -16,6 +16,7 @@ The plan model is `claude-opus-5-5`. This is the only place that names it. Chang
      - Moves, renames, formatting and generated files go in their own slice, apart from any change in behavior.
      - Each slice adds or changes the tests that show its behavior, so the reviewer reads the test to see what changed.
      - Each slice lists review notes: what the reviewer should check, how to see it work (a command or steps), and what the slice leaves unchanged on purpose.
+   - The Goal says what the plan states when the change touches a credential, such as a token, key, password or login. The plan states where each credential lives today, checked and not assumed. It states where each credential lives after the change. It lists every step the operator must take for it, such as creating, pasting or rotating a token. Updates after the first install never ask the operator for a credential again. Each operator credential step is an open question for the operator. Ask it before any implementation task starts.
 2. The reviewer of the plan task judges whether the plan is sketched enough. A failed review sends the task back to the planner, as it does for any task.
 3. When the plan task is approved, read `plan.md`. Then delete the repo clone in the plan task's workspace. If `plan.md` holds open questions that are the operator's to decide, ask the operator first and wait for the answer.
 4. Create one implementation task per slice.
