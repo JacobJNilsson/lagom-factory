@@ -39,12 +39,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
    Homebrew also runs on Linux. The tap's `sfy` cask lists Linux tarballs for arm64 and amd64, so `brew install jacobjnilsson/tap/sfy` may work if your Homebrew installs casks on Linux. This repo did not test that route. The tarball is the tested one.
 
-6. Put every tool folder on the `PATH` of the sfy process, not only of the login shell: `~/.local/bin`, `/usr/local/go/bin` and `~/go/bin`. A minimal `PATH` once lost `claude`. Link it into `/usr/local/bin` as well, then restart sfy from a full login shell. Skip `sfy restart` before the first start.
-
-   ```sh
-   sudo ln -s ~/.local/bin/claude /usr/local/bin/claude
-   sfy restart
-   ```
+6. Put the tool folders `~/.local/bin`, `/usr/local/go/bin` and `~/go/bin` on the `PATH` of your login shell. sfy v0.15.0 or newer reads that `PATH` each time the sfy process starts.
 
 7. Set a global git identity, or workers cannot commit. Use your own name and the address that you commit with. A GitHub noreply address keeps the real address private.
 
