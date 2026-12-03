@@ -2,7 +2,8 @@
 
 This section applies to a task with a repo that has a GitHub remote. It extends the push that sfy asks for. It replaces any rule that says to open no pull request.
 
-- Push the task branch only when sfy tells you to push. Then continue below.
+- When sfy tells you to push, run `sfy push` as a command of its own. Then continue below.
+- If `sfy push` fails, run `sfy report blocked <error>` and stop.
 - Run `gh pr list --head <branch>` as a command of its own. It prints the pull requests of your branch.
 - If it lists an open pull request, you have pushed to it. Open no second pull request. Skip to the report.
 - Otherwise open one against the default branch. When the task's Description names a base branch, open it against that branch with `--base <branch>` instead. Load the `pr-description` skill and write the title and the body.

@@ -7,4 +7,4 @@ This applies to a task with a repo. Each commit of the branch holds one logical 
 - Reword the message of the folded commit when the change no longer matches it.
 - Before `sfy report done`, run `git log --oneline <base>..HEAD`. Fold any commit that changes lines an earlier commit of the branch added.
 - A repo's own rule wins where it differs. In a comment task, once a human review has started, add `fixup!` commits instead, as the repo's rules say.
-- After you rewrite commits that are already pushed, push with `--force-with-lease` as sfy's push note allows. Never force a push without a lease.
+- After you rewrite commits that are already pushed, run `sfy push` as a command of its own when sfy's push note allows it. `sfy push` pushes with a lease. Never force a push without a lease.
