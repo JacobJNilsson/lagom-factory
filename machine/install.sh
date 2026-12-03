@@ -170,7 +170,7 @@ install_tools() {
 	gobin=$(go_bin_dir)
 	case ":$PATH:" in
 	*":$gobin:"*) ;;
-	*) echo "note: add $gobin to PATH so agents find the tools" ;;
+	*) echo "note: add $gobin to the PATH of your login shell. sfy v0.15.0 or newer passes it to the agents." ;;
 	esac
 }
 
