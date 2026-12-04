@@ -12,4 +12,6 @@ When a task is approved, run each step as a command of its own.
 
 Never force a push and never resolve a conflict yourself. If the rebase fails, tell the operator.
 
+When you ask the operator to merge a pull request, name its overall merge risk and the one-sentence reason. Both come from the `## Merge risk` section of the pull request body.
+
 A per-repo setting can forbid merging. Where it forbids merging, never run `gh pr merge`. Leave the pull request open, tell the operator that it waits for them, and leave the task approved. The flow never merges where that setting forbids it.

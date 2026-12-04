@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks the lagom defaults: every link resolves, both writing.md links reach
-# the shared file, and no file uses a name that sfy dropped.
+# the shared file, the worker and reviewer prompts name the merge-risk section,
+# and no file uses a name that sfy dropped.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -19,6 +20,9 @@ for kind in worker reviewer; do
 	[ -L "$f" ] || fail "$kind.d/writing.md is not a link"
 	[ "$(readlink "$f")" = "../shared/writing.md" ] || fail "$kind.d/writing.md does not link to ../shared/writing.md"
 	cmp -s "$f" "$repo/defaults/prompts/shared/writing.md" || fail "$kind.d/writing.md does not reach shared/writing.md"
+done
+for kind in worker reviewer; do
+	grep -rqF '## Merge risk' "$repo/defaults/prompts/$kind.d" || fail "$kind.d names no ## Merge risk section"
 done
 [ -d "$repo/defaults/prompts/lead.d" ] || fail "no defaults/prompts/lead.d"
 [ ! -e "$repo/defaults/prompts/main.d" ] || fail "defaults/prompts/main.d still exists"
