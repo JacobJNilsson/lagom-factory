@@ -87,7 +87,7 @@ multiplexer() {
 	rex)
 		# sfy-rex knows where Rex is, also inside the macOS app bundle.
 		# install.sh links both scripts into one folder.
-		rex=$(sh "$(dirname "$0")/sfy-rex" which) || die $EX_PANE "rex not found"
+		rex=$(sfy_rex which) || die $EX_PANE "rex not found"
 		;;
 	tmux) ;;
 	*) die $EX_USAGE "unknown multiplexer $mux" ;;
@@ -113,14 +113,10 @@ agents() {
 	done
 }
 
-# agents_session NAME sets $session to the Rex session of a worker or reviewer
-# window. It is the same rule as agents_session in bin/sfy-rex, which starts
-# the windows. test/trust.sh checks that both agree.
-agents_session() {
-	prefix=${1%%worker-*}
-	[ "$prefix" != "$1" ] || prefix=${1%%review-*}
-	[ "$prefix" != "$1" ] || prefix=
-	session=${prefix:-sfy-}agents
+# sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
+# lives.
+sfy_rex() {
+	sh "$(dirname "$0")/sfy-rex" "$@"
 }
 
 # capture NAME prints the screen of the agent's pane, with soft-wrapped lines
@@ -128,26 +124,21 @@ agents_session() {
 # agent's session after the agent.
 capture() {
 	if [ "$mux" = rex ]; then
-		agents_session "$1"
-		"$rex" --autostart=false capture -s "$session" -w "$1" --unwrap --trim
+		scope=$(sfy_rex target "$1") || return
+		# shellcheck disable=SC2086
+		"$rex" --autostart=false capture $scope --unwrap --trim
 	else
 		tmux capture-pane -p -J -t "=$1:"
 	fi
 }
 
-# panes AGENT... prints the name of each window or tmux session that the
-# multiplexer has, one per line. With Rex it lists each agents session of the
-# given agents once, and a Rex window's label is its name. A failed listing
-# prints nothing, because a missing session or server holds no pane.
+# panes AGENT... prints the name of each pane that the multiplexer has, one
+# per line: with Rex each AGENT that has a window, with tmux every session.
+# A failed listing prints nothing, because a missing session or server holds
+# no pane.
 panes() {
 	if [ "$mux" = rex ]; then
-		for s in $(for a in "$@"; do
-			agents_session "$a"
-			printf '%s\n' "$session"
-		done | sort -u); do
-			"$rex" --autostart=false window ls -s "$s" --json 2>/dev/null |
-				jq -r '.windows[].label' 2>/dev/null
-		done
+		sfy_rex panes "$@"
 	else
 		tmux list-sessions -F '#{session_name}' 2>/dev/null
 	fi
@@ -157,8 +148,9 @@ panes() {
 # press_enter NAME sends the one accept key to the agent's pane.
 press_enter() {
 	if [ "$mux" = rex ]; then
-		agents_session "$1"
-		"$rex" --autostart=false send-key -s "$session" -w "$1" enter
+		scope=$(sfy_rex target "$1") || return
+		# shellcheck disable=SC2086
+		"$rex" --autostart=false send-key $scope enter
 	else
 		tmux send-keys -t "=$1:" Enter
 	fi
@@ -190,7 +182,6 @@ pending() {
 	done
 	need_home
 	multiplexer "$muxflag"
-	[ "$mux" != rex ] || command -v jq >/dev/null 2>&1 || die $EX_PANE "jq not found; install it"
 	all=$(agents)
 	# Most session folders belong to agents that ended and have no pane.
 	# pending lists the panes once, so those agents cost no capture call.
