@@ -225,23 +225,14 @@ run "rex stays the default without a multiplexer line" 0 "rex --autostart=false 
 rex --autostart=false send-key -s sfy-agents -w worker-t1 enter" accept worker-t1 /home/user/src/example-repo
 rm "$sfy_home/config.toml"
 
-# The Rex session rule must match bin/sfy-rex. Its start subcommand names the
-# session in its first call.
+# lagom-trust reaches each agent's pane with the flags that sfy-rex target
+# prints, so it keeps no rule of its own.
 for n in worker-t1 review-t2-1 work-worker-t3 a-b-review-t4-2; do
-  : >"$tmp/calls"
-  CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$here/../bin/sfy-rex" start "$n" /d true >/dev/null 2>&1 || true
-  rex_session=$(sed -n '1s/^rex window ls -s //p' "$tmp/calls")
+  flags=$(PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target "$n")
   mkdir -p "$sfy_home/sessions/$n"
-  cp "$screens/prompt.txt" "$tmp/screen/$n"
-  : >"$tmp/calls"
-  CALLS="$tmp/calls" SCREENS="$tmp/screen" SFY_HOME="$sfy_home" HOME="$tmp/home" PATH="$tmp/bin:$PATH" \
-    sh "$script" accept "$n" /x >/dev/null 2>&1 || true
-  ours=$(sed -n 's/^rex --autostart=false capture -s \([^ ]*\) .*/\1/p' "$tmp/calls")
-  if [ -n "$rex_session" ] && [ "$rex_session" = "$ours" ]; then
-    ok "session of $n matches sfy-rex ($ours)"
-  else
-    bad "session of $n: sfy-rex '$rex_session', lagom-trust '$ours'"
-  fi
+  cp "$screens/dialog.txt" "$tmp/screen/$n"
+  run "accept $n uses the flags of sfy-rex target ($flags)" 0 "rex --autostart=false capture $flags --unwrap --trim
+rex --autostart=false send-key $flags enter" accept "$n" /home/user/src/example-repo
 done
 
 # --- sync and add

@@ -184,7 +184,7 @@ Each state folder gets its own Rex session for its workers and reviewers. Its na
 
 Run `sh test/show_main.sh` to test this against a fake `rex` and `test/block-ls.json`, a reply from `rex block ls -s sfy-main --json` (rex 0.1.0 beta) with the ids replaced.
 
-Run `sh test/names.sh` to test the name branching, the `alive` exit codes and the Rex lookup. It calls `bin/sfy-rex` directly with a fake `rex` on the `PATH` and checks the calls for `main`, `sfy`, prefixed names and workers.
+Run `sh test/names.sh` to test the name branching, the `alive` exit codes and the Rex lookup. It calls `bin/sfy-rex` directly with a fake `rex` on the `PATH` and checks the calls for `main`, `sfy`, prefixed names and workers. It also checks the output of `target` and `panes`.
 
 ## Folder trust
 
@@ -207,17 +207,17 @@ Both commands set `projects.<folder>.hasTrustDialogAccepted` to `true` in Claude
 
 A web UI or a script can call these two commands. Both find the agents of the factory from the folders in `<sfy_home>/sessions` and look only at names that hold `worker-` or `review-`. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then `multiplexer` in `<sfy_home>/config.toml`, then in `~/.sfy/config.toml`, and default to `rex`.
 
-With Rex, an agent's pane is the window named after the agent in the session `<prefix>agents`, the same rule as `bin/sfy-rex`. The commands capture it with `rex capture -s <session> -w <agent> --unwrap --trim`. With tmux, the pane is the active pane of the tmux session named after the agent, captured with `tmux capture-pane -p -J`.
+With Rex, the commands ask `bin/sfy-rex` where an agent's pane is, so they keep no rule of their own. `sfy-rex target AGENT` prints the rex flags that select the pane, today `-s <prefix>agents -w <agent>`. The commands capture the pane with `rex capture <flags> --unwrap --trim`. With tmux, the pane is the active pane of the tmux session named after the agent, captured with `tmux capture-pane -p -J`.
 
 The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the cursor on option 1, "Yes". A dialog with the cursor on another option does not count.
 
-`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `rex window ls --json` for each agents session or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. With Rex, `pending` needs `jq`. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. That call is fast from the sfy release that adds `sfy config --env-tokens`. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
+`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `sfy-rex panes`, which runs `rex window ls --json` for each agents session, or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. That call is fast from the sfy release that adds `sfy config --env-tokens`. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
 
 ```json
 [{"agent":"worker-t3","folder":"/home/user/src/example-repo"}]
 ```
 
-`pending` exits 0, also when no agent waits. It exits 64 on a usage error or a missing `SFY_HOME`, and 3 when it cannot find Rex, or `jq` with Rex.
+`pending` exits 0, also when no agent waits. It exits 64 on a usage error or a missing `SFY_HOME`, and 3 when it cannot find Rex.
 
 `lagom-trust accept AGENT FOLDER [--multiplexer rex|tmux]` captures the agent's pane again. It sends one Enter to that pane only when the dialog still shows, names `FOLDER` exactly and has the cursor on "Yes". It sends no other input and touches no other pane. Pass the folder as `pending` printed it. It prints `accepted: AGENT FOLDER` on success. Each refusal prints a short reason on stderr. The exit codes:
 
