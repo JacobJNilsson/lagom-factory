@@ -77,7 +77,7 @@ send-key -s work-agents -w $n enter" 0 send $n hello
   run "stop $n" "--autostart=false window close -s work-agents $n" 0 stop $n
 done
 WINDOW_LS_RC=1 run "start creates the prefixed session" "window ls -s demo-agents
-new demo-agents -c /work/d -- tail -f /dev/null
+new demo-agents --window sfy-rex -c /work/d -- tail -f /dev/null
 window new -s demo-agents demo-worker-t1 -c /work/d --keep-open --focus=false -- echo hi" 0 start demo-worker-t1 /work/d echo hi
 
 # sfy passes the lead as a session address. Send, alive and stop treat it
@@ -131,7 +131,7 @@ done
 
 # The first worker creates the shared session before its window.
 WINDOW_LS_RC=1 run "start creates the session" "window ls -s sfy-agents
-new sfy-agents -c /work/d -- tail -f /dev/null
+new sfy-agents --window sfy-rex -c /work/d -- tail -f /dev/null
 window new -s sfy-agents worker-t1 -c /work/d --keep-open --focus=false -- echo hi" 0 start worker-t1 /work/d echo hi
 
 # Alive maps the saved rex replies to exit codes. A live window has both a
