@@ -98,24 +98,35 @@ start() {
 		;;
 	esac
 	agents_session "$name"
-	# Workers that start together must not both create the session. A lock
-	# file serializes the check and the create. The shell creates the file
-	# with O_EXCL (noclobber), so only one start wins. Not mkdir: on the CI
-	# runner two concurrent mkdir calls on one path both succeeded. After 10
-	# seconds the start goes on without the lock, so a lock left by a killed
-	# start cannot block workers.
-	lock=${TMPDIR:-/tmp}/$session-start.lock
+	ensure_session "$session" "$dir"
+	exec "$rex" window new -s "$session" "$name" -c "$dir" --keep-open --focus=false -- "$@"
+}
+
+# ensure_session SESSION DIR creates SESSION when it is missing. Its one window,
+# sfy-rex, runs tail -f /dev/null, so the session stays after the last agent
+# window closes.
+#
+# Starts that run together must not both create the session. A lock file
+# serializes the check and the create. The shell creates the file with O_EXCL
+# (noclobber), so only one start wins. Not mkdir: on the CI runner two
+# concurrent mkdir calls on one path both succeeded. The lock lives under
+# $HOME, not $TMPDIR, because sfy processes of different factories may have
+# different TMPDIR values but share one HOME. After 10 seconds the start goes
+# on without the lock, so a lock left by a killed start cannot block workers.
+ensure_session() {
+	locks=$HOME/.cache/sfy-rex
+	mkdir -p "$locks"
+	lock=$locks/$1-start.lock
 	n=0
 	until (set -C; : >"$lock") 2>/dev/null; do
 		n=$((n + 1))
 		[ $n -lt 50 ] || break
 		sleep 0.2
 	done
-	if ! "$rex" window ls -s "$session" >/dev/null 2>&1; then
-		"$rex" new "$session" -c "$dir" -- tail -f /dev/null || true
+	if ! "$rex" window ls -s "$1" >/dev/null 2>&1; then
+		"$rex" new "$1" --window sfy-rex -c "$2" -- tail -f /dev/null || true
 	fi
 	rm -f "$lock"
-	exec "$rex" window new -s "$session" "$name" -c "$dir" --keep-open --focus=false -- "$@"
 }
 
 send() {
