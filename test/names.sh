@@ -3,8 +3,8 @@
 # main and sfy (also with a state folder prefix) keep their own session, that
 # every other name goes to a window in <prefix>agents (sfy-agents without a
 # prefix), that a lead pane address reaches only that pane, how alive maps
-# replies to exit codes, that escape refuses sfy and a session address, and how the script
-# finds rex, including which.
+# replies to exit codes, that escape refuses sfy and a session address, what
+# target and panes print, and how the script finds rex, including which.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/sfy-rex
@@ -16,7 +16,7 @@ cat > "$tmp/bin/rex" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CALLS"
 case "$*" in
-  "window ls "*) exit "${WINDOW_LS_RC:-0}" ;;
+  *"window ls "*) printf '%s\n' "${WINDOW_LS_OUT:-}"; exit "${WINDOW_LS_RC:-0}" ;;
   *"block call "*) printf '%s\n' "${BLOCK_OUT:-}"; exit "${BLOCK_RC:-0}" ;;
   *"block ls "*) printf '%s\n' "${BLOCK_LS_OUT:-}"; exit "${BLOCK_LS_RC:-0}" ;;
 esac
@@ -30,13 +30,19 @@ run() {
   shift 3
   : > "$tmp/calls"
   rc=0
-  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" sh "$script" "$@" >/dev/null 2>&1 || rc=$?
+  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
   got=$(cat "$tmp/calls")
   if [ "$got" = "$want" ] && [ "$rc" = "$wantrc" ]; then
     echo "ok   $desc"
   else
     echo "FAIL $desc: rc=$rc got '$got'"; fail=1
   fi
+}
+
+# expect_out DESCRIPTION WANT compares the stdout of the last run.
+expect_out() {
+  got=$(cat "$tmp/out")
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got '$got'"; fail=1; fi
 }
 
 live=$(cat "$here/process-live.json")
@@ -138,6 +144,34 @@ BLOCK_OUT='{"child":null}' run "alive: null child" "$call" 1 alive worker-t1
 BLOCK_OUT='{"home":"/home/user"}' run "alive: unknown reply" "$call" 2 alive worker-t1
 BLOCK_OUT='' run "alive: empty reply" "$call" 2 alive worker-t1
 BLOCK_OUT='boom' BLOCK_RC=1 run "alive: rex error" "$call" 2 alive worker-t1
+
+# target prints the flags that send and alive use, and calls no rex.
+# target_case NAME FLAGS
+target_case() {
+  run "target $1" "" 0 target "$1"
+  expect_out "target $1 prints $2" "$2"
+}
+for n in lead main sfy carboncloud-lead work-main work-sfy $a; do
+  target_case "$n" "-s $n"
+done
+target_case "$b" "-b $b"
+target_case worker-t48 "-s sfy-agents -w worker-t48"
+target_case work-review-t3-1 "-s work-agents -w work-review-t3-1"
+
+# panes lists each agents session once and prints the given names that are
+# window labels. The session's own label and the other windows of the real
+# reply in the fixture are not printed. The lead has no window, so panes
+# skips it. A failed listing prints nothing.
+ls_json=$(cat "$here/fixtures/trust/rex-window-ls.json")
+WINDOW_LS_OUT=$ls_json run "panes lists each agents session once" "--autostart=false window ls -s jacobjnilsson-agents --json
+--autostart=false window ls -s sfy-agents --json" 0 \
+  panes jacobjnilsson-worker-t445 jacobjnilsson-review-t9-1 worker-t1 jacobjnilsson-agents lead jacobjnilsson-worker-t2
+expect_out "panes prints the names that have a window" jacobjnilsson-worker-t445
+WINDOW_LS_OUT=$ls_json WINDOW_LS_RC=3 run "panes when the session is missing" \
+  "--autostart=false window ls -s jacobjnilsson-agents --json" 0 panes jacobjnilsson-worker-t445
+expect_out "panes prints nothing when the listing fails" ""
+run "panes without names" "" 0 panes
+expect_out "panes without names prints nothing" ""
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else
 # nothing. It needs no rex.
