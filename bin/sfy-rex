@@ -87,6 +87,48 @@ locate() {
 	esac
 }
 
+# find_block SESSION WINDOW LABEL prints the id of the block labelled LABEL in
+# WINDOW. When no block has the label and the window holds one block, it prints
+# that block's id, because a window from an older start has no label. It
+# returns 1 when the window or the session is missing. It returns 2 with a
+# message when it cannot pick one pane, so no key reaches the operator's own
+# shell in a split window.
+find_block() {
+	out=$("$rex" --autostart=false block ls -s "$1" -w "$2" --json 2>&1)
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		case $out in *"not found"*) return 1 ;; esac
+		printf '%s\n' "$out" >&2
+		return 2
+	fi
+	# The reader takes a label that directly follows a block_id, the order
+	# that rex prints. A block without such a label still counts toward the
+	# number of blocks, so a one-block window works if Rex changes its JSON.
+	printf '%s\n' "$out" | awk -v want="$3" '{ s = s $0 } END {
+		id = "\"block_id\"[ \t]*:[ \t]*\"[^\"]*\""
+		label = "^[ \t]*,[ \t]*\"label\"[ \t]*:[ \t]*\"[^\"]*\""
+		n = 0
+		while (match(s, id)) {
+			b = substr(s, RSTART, RLENGTH)
+			s = substr(s, RSTART + RLENGTH)
+			sub(/"$/, "", b)
+			sub(/.*"/, "", b)
+			if (++n == 1) first = b
+			if (found == "" && match(s, label)) {
+				l = substr(s, RSTART, RLENGTH)
+				sub(/"$/, "", l)
+				sub(/.*"/, "", l)
+				if (l == want) found = b
+			}
+		}
+		if (found != "") print found
+		else if (n == 1) print first
+		else exit 1
+	}' && return
+	echo "sfy-rex: $2 holds several panes and none is labelled $3" >&2
+	return 2
+}
+
 start() {
 	name=$1 dir=$2
 	shift 2
@@ -284,6 +326,8 @@ usage() {
 	exit 64
 }
 
+# With SFY_REX_SOURCE set, a test sources this file to call its functions.
+[ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
