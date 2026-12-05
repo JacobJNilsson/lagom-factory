@@ -308,9 +308,14 @@ lone_session() {
 # operator's own session, so rex kill would close the operator's windows too.
 # An old session address gets rex kill only when the session holds the lead's
 # pane alone. The names that sfy gives its own sessions hold only the lead or
-# the sfy process, so they need no check.
+# the sfy process, so they need no check. A task's window in tasks closes
+# together with its old window, which a task that ran before the shared
+# session may have left open. stop never kills a shared session.
 stop() {
-	parse "$1"
+	locate "$1"
+	rc=$?
+	[ $rc -ne 1 ] || echo "sfy-rex stop: $session is a shared session, so stop leaves it running" >&2
+	[ $rc -eq 0 ] || exit $rc
 	case $kind in
 	block) exec "$rex" --autostart=false block close "$1" ;;
 	session)
@@ -320,10 +325,16 @@ stop() {
 		fi
 		exec "$rex" --autostart=false kill "$1"
 		;;
-	lead | serve) exec "$rex" --autostart=false kill "$1" ;;
+	lead | serve) exec "$rex" --autostart=false kill "$session" ;;
 	esac
-	agents_session "$1"
-	exec "$rex" --autostart=false window close -s "$session" "$1"
+	old=$prefix$agent
+	if [ "$where" = new ]; then
+		"$rex" --autostart=false window close -s tasks "$factory/$agent" || exit
+		agents_session "$old"
+		"$rex" --autostart=false window close -s "$session" "$old" 2>/dev/null
+		exit 0
+	fi
+	exec "$rex" --autostart=false window close -s "$session" "$old"
 }
 
 # target prints the rex flags that select NAME's pane, for lagom-trust. rex

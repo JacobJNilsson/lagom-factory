@@ -272,6 +272,20 @@ run "start puts a custom session name in tasks" "window ls -s tasks
 window new -s tasks jacobjnilsson/planner-t3 -c /work/d --keep-open --focus=false -- echo hi
 --autostart=false block ls -s tasks -w jacobjnilsson/planner-t3 --json
 block rename -s tasks $id planner-t3" 0 start jacobjnilsson-planner-t3 /work/d echo hi
+
+# stop closes the window in tasks and any old window of the same agent. An
+# agent with no window in tasks gets the old stop. The lead and the sfy
+# process keep theirs, but stop never kills a shared session.
+run "stop closes $w and its old window" "$look
+--autostart=false window close -s tasks $w
+--autostart=false window close -s jacobjnilsson-agents jacobjnilsson-worker-t530" 0 stop jacobjnilsson-worker-t530
+run "stop closes the old window" "$old
+--autostart=false window close -s jacobjnilsson-agents jacobjnilsson-worker-t9" 0 stop jacobjnilsson-worker-t9
+run "stop jacobjnilsson-sfy" "--autostart=false kill jacobjnilsson-sfy" 0 stop jacobjnilsson-sfy
+SFY_HOME=$tmp/home/.sfy run "stop sfy in the default factory" "" 1 stop sfy
+if [ "$(cat "$tmp/err")" = "sfy-rex stop: sfy is a shared session, so stop leaves it running" ]; then
+  echo "ok   stop sfy names the shared session"; else
+  echo "FAIL stop sfy message: '$(cat "$tmp/err")'"; fail=1; fi
 unset SFY_HOME
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else

@@ -172,11 +172,19 @@ Every factory's workers and reviewers share one Rex session, `tasks`. `sfy-rex` 
 - Without `SFY_HOME`, `sfy-rex` keeps the old rules for every name.
 - Workers that start at once can not both create the session. `start` takes a lock file, `$HOME/.cache/sfy-rex/<session>-start.lock`, around the check and the create, and releases it before it opens the window. The lock is not in `$TMPDIR`, because the sfy processes of two factories may have different `TMPDIR` values but share one `HOME`. The shell creates the file with noclobber (`set -C`), so only one start wins. Each session has its own lock, so a start into one session never waits for a start into another. The lock is not `mkdir`, because two concurrent `mkdir` calls on one path both succeeded on the CI runner. A start that waits more than 10 seconds goes on without the lock, so a lock left by a killed start does not block workers. `sh test/start-race.sh` tests this.
 - `stop` closes the window, also when its process has ended.
+- For a task in `tasks`, `stop` also closes an old window of the same agent. On the default factory's old name `sfy`, it prints `sfy-rex stop: sfy is a shared session, so stop leaves it running` and exits 1. Never run `rex kill tasks` by hand: it ends every worker of every factory.
 - Worker windows start with `--keep-open`. When the command exits, the window stays open and shows the last output, so an error at start stays readable. `alive` reports the agent as gone. Rex answers `rex block call ... process` with a `child` object for a live window, and with a `last_exit` object and no `child` for a dead one. A missing window answers "not found". `alive` exits 0 for a live child, 1 for a dead or missing window, and 2 for any other reply. `stop` is the only thing that removes the window. The saved replies are in `test/process-*`.
 - The main agent and the sfy process keep their own sessions, started with `--keep-open`. The templates recognize them by the name `main` or `sfy`, or the same with a prefix such as `work-main`. sfy passes the lead's address, which `whoami` prints, back as the name.
 - `whoami` prints the lead's pane, `block:<uuid>` from `$REX_BLOCK`. `send` and `alive` reach that pane with `-b`, whatever pane has focus. `stop` closes only that pane with `rex block close` and never kills the session, because the lead may run in the operator's own session. `escape` presses Escape in that pane only, so `sfy lead interrupt` can stop the lead's turn. `escape` refuses a `session:<uuid>` address with exit 64, because a session may hold other panes.
 - Without `$REX_BLOCK`, `whoami` prints the session, `session:<uuid>`, and `send` and `alive` scope it with `-s`. A factory registered before the pane address also holds that form. `stop` first runs `rex block ls -s <session> -q`. It kills the session only when the listing shows one pane. Otherwise it prints `sfy-rex stop: <session> holds other panes, so stop leaves it running` and exits 1. The names that sfy gives its own sessions keep `rex kill` with no listing, because those sessions hold only the lead or the sfy process.
 - There is no `show` template. Folding one shared session with `session.collapse` would hide every window, so the session stays as Rex shows it.
+
+An old agents session keeps its placeholder window after its last worker ends. Remove it by hand once it holds nothing else. List its windows, and when the list shows only `sfy-rex`, kill it:
+
+```sh
+rex window ls -s <prefix>agents
+rex kill <prefix>agents
+```
 
 ### Main agent layout
 
