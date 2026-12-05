@@ -5,20 +5,35 @@
 # prefix), that a lead pane address reaches only that pane, how alive maps
 # replies to exit codes, that escape refuses sfy and a session address, what
 # target and panes print, and how the script finds rex, including which.
+#
+# The cases up to the section "The shared session tasks" run without
+# SFY_HOME, so they show that every call stays as it was before tasks.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/sfy-rex
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/bin" "$tmp/empty" "$tmp/home"
+mkdir "$tmp/bin" "$tmp/empty" "$tmp/home" "$tmp/panes"
 unset SFY_HOME
 
+# window new keeps one file per window in $PANES/<session>. block ls with -w
+# prints that file, or rex's error for a missing window.
 cat > "$tmp/bin/rex" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CALLS"
+s= w=
+for a; do
+  case $prev in -s) s=$a ;; -w) w=$a ;; esac
+  prev=$a
+done
 case "$*" in
+  "window new -s "*) mkdir -p "$(dirname "$PANES/$4/$5")"; cp "$ONE_PANE" "$PANES/$4/$5" ;;
   *"window ls "*) printf '%s\n' "${WINDOW_LS_OUT:-}"; exit "${WINDOW_LS_RC:-0}" ;;
   *"block call "*) printf '%s\n' "${BLOCK_OUT:-}"; exit "${BLOCK_RC:-0}" ;;
+  *"block ls "*" -w "*)
+    [ -f "$PANES/$s/$w" ] || { echo "Error: window target \"$w\" not found"; exit 3; }
+    cat "$PANES/$s/$w"
+    ;;
   *"block ls "*) printf '%s\n' "${BLOCK_LS_OUT:-}"; exit "${BLOCK_LS_RC:-0}" ;;
 esac
 STUB
@@ -31,7 +46,9 @@ run() {
   shift 3
   : > "$tmp/calls"
   rc=0
-  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
+  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" PANES="$tmp/panes" \
+    ONE_PANE="$here/fixtures/rex/block-ls-one-unlabelled.json" \
+    sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
   got=$(cat "$tmp/calls")
   if [ "$got" = "$want" ] && [ "$rc" = "$wantrc" ]; then
     echo "ok   $desc"
@@ -173,6 +190,55 @@ WINDOW_LS_OUT=$ls_json WINDOW_LS_RC=3 run "panes when the session is missing" \
 expect_out "panes prints nothing when the listing fails" ""
 run "panes without names" "" 0 panes
 expect_out "panes without names prints nothing" ""
+
+# --- The shared session tasks
+#
+# With SFY_HOME, a task's pane is in tasks, in the window <factory>/<agent>.
+# send, escape and alive reach that pane by its block id alone. A task without
+# a window there falls back to its old window in <prefix>agents.
+export SFY_HOME="$tmp/factories/jacobjnilsson"
+id=block:00000000-0000-7000-8000-000000000001
+w=jacobjnilsson/worker-t530
+look="--autostart=false block ls -s tasks -w $w --json"
+mkdir -p "$tmp/panes/tasks/jacobjnilsson"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/$w"
+run "send $w uses its block" "$look
+send -b $id -- hello
+send-key -b $id enter" 0 send jacobjnilsson-worker-t530 hello
+run "escape $w uses its block" "$look
+--autostart=false send-key -b $id escape" 0 escape jacobjnilsson-worker-t530
+BLOCK_OUT=$live run "alive $w uses its block" "$look
+--autostart=false block call -b $id process" 0 alive jacobjnilsson-worker-t530
+
+# A worker that started before tasks existed keeps its old window.
+old="--autostart=false block ls -s tasks -w jacobjnilsson/worker-t9 --json"
+run "send reaches the old window" "$old
+send -s jacobjnilsson-agents -w jacobjnilsson-worker-t9 -- hello
+send-key -s jacobjnilsson-agents -w jacobjnilsson-worker-t9 enter" 0 send jacobjnilsson-worker-t9 hello
+BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in either place" "$old
+--autostart=false block call -s jacobjnilsson-agents -w jacobjnilsson-worker-t9 process" 1 alive jacobjnilsson-worker-t9
+
+# lagom-trust passes the plain agent name. target finds both places.
+run "target worker-t530" "$look" 0 target worker-t530
+expect_out "target worker-t530 adds the session for rex capture" "-s tasks -b $id"
+run "target worker-t9" "$old" 0 target worker-t9
+expect_out "target worker-t9 prints the old window" "-s jacobjnilsson-agents -w jacobjnilsson-worker-t9"
+
+# panes reads tasks and the old agents session once each.
+WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"jacobjnilsson/worker-t530"},{"window_id":"window:2","label":"jacobjnilsson-worker-t9"}]}' \
+  run "panes reads tasks and the old session" "--autostart=false window ls -s tasks --json
+--autostart=false window ls -s jacobjnilsson-agents --json" 0 panes worker-t530 worker-t9 worker-t1 jacobjnilsson-lead
+expect_out "panes prints the names with a window in either place" "worker-t530
+worker-t9"
+
+# The lead keeps its own session. escape still refuses the sfy process.
+run "send jacobjnilsson-lead" "send -s jacobjnilsson-lead -- hello
+send-key -s jacobjnilsson-lead enter" 0 send jacobjnilsson-lead hello
+run "escape jacobjnilsson-sfy is refused" "" 64 escape jacobjnilsson-sfy
+# The default factory's old sfy session has the name of a shared session, so
+# alive never reads it.
+SFY_HOME=$tmp/home/.sfy run "alive sfy in the default factory" "" 1 alive sfy
+unset SFY_HOME
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else
 # nothing. It needs no rex.
