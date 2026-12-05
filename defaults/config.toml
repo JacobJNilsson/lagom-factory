@@ -1,5 +1,9 @@
 max_workers = 4
 
+# lfy factories run without terminal windows, also on a machine whose config
+# sets no headless key.
+headless = true
+
 # Claude Code adds a Co-Authored-By trailer to commits and a "Generated with"
 # line to pull requests. includeCoAuthoredBy = false turns both off, for every
 # kind. It is the older flat key. The newer attribution setting is a nested
