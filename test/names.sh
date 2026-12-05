@@ -238,6 +238,40 @@ run "escape jacobjnilsson-sfy is refused" "" 64 escape jacobjnilsson-sfy
 # The default factory's old sfy session has the name of a shared session, so
 # alive never reads it.
 SFY_HOME=$tmp/home/.sfy run "alive sfy in the default factory" "" 1 alive sfy
+
+# start opens a task in tasks and labels its pane with the agent name.
+rm -r "$tmp/panes/tasks"
+WINDOW_LS_RC=1 run "start opens $w in a new tasks" "window ls -s tasks
+new tasks --window sfy-rex -c /work/d -- tail -f /dev/null
+$look
+window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s tasks $id worker-t530" 0 start jacobjnilsson-worker-t530 /work/d echo hi
+
+# A second start of a live window is refused. A dead one is closed first.
+BLOCK_OUT=$live run "start refuses a live $w" "window ls -s tasks
+$look
+--autostart=false block call -b $id process" 1 start jacobjnilsson-worker-t530 /work/d echo hi
+BLOCK_OUT=$dead run "start replaces a dead $w" "window ls -s tasks
+$look
+--autostart=false block call -b $id process
+--autostart=false window close -s tasks $w
+window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s tasks $id worker-t530" 0 start jacobjnilsson-worker-t530 /work/d echo hi
+
+# The factory is part of the window name, so another factory's worker-t530
+# gets its own window. A custom session_name is a task too.
+SFY_HOME=$tmp/factories/lfy-knyta run "start lfy-knyta/worker-t530 beside $w" "window ls -s tasks
+--autostart=false block ls -s tasks -w lfy-knyta/worker-t530 --json
+window new -s tasks lfy-knyta/worker-t530 -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w lfy-knyta/worker-t530 --json
+block rename -s tasks $id worker-t530" 0 start lfy-knyta-worker-t530 /work/d echo hi
+run "start puts a custom session name in tasks" "window ls -s tasks
+--autostart=false block ls -s tasks -w jacobjnilsson/planner-t3 --json
+window new -s tasks jacobjnilsson/planner-t3 -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w jacobjnilsson/planner-t3 --json
+block rename -s tasks $id planner-t3" 0 start jacobjnilsson-planner-t3 /work/d echo hi
 unset SFY_HOME
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else

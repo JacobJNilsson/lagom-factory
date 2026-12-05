@@ -195,9 +195,37 @@ start() {
 		exec "$rex" new "$name" -c "$dir" --keep-open -- "$@"
 		;;
 	esac
+	[ -z "$factory" ] || open_window tasks "$factory/$agent" "$agent" "$dir" "$@"
 	agents_session "$name"
 	ensure_session "$session" "$dir"
 	exec "$rex" window new -s "$session" "$name" -c "$dir" --keep-open --focus=false -- "$@"
+}
+
+# open_window SESSION WINDOW LABEL DIR COMMAND... runs COMMAND in a new window
+# and labels its pane, so that find_block picks that pane in a split window.
+# It exits 1 when WINDOW already runs a live child. It first closes a WINDOW
+# whose child ended, because two windows with one name would make -w ambiguous.
+# A failed label only gives a warning: find_block still picks the pane of a
+# window that holds one.
+open_window() {
+	s=$1 w=$2 label=$3 dir=$4
+	shift 4
+	ensure_session "$s" "$dir"
+	id=$(find_block "$s" "$w" "$label")
+	rc=$?
+	[ $rc -le 1 ] || exit 2
+	if [ $rc -eq 0 ]; then
+		process_state -b "$id"
+		rc=$?
+		[ $rc -ne 0 ] || { echo "sfy-rex start: $w already runs" >&2 && exit 1; }
+		[ $rc -eq 1 ] && "$rex" --autostart=false window close -s "$s" "$w" || exit 2
+	fi
+	"$rex" window new -s "$s" "$w" -c "$dir" --keep-open --focus=false -- "$@" || exit
+	if ! id=$(find_block "$s" "$w" "$label") ||
+		! "$rex" block rename -s "$s" "$id" "$label"; then
+		echo "sfy-rex start: cannot label the pane of $w" >&2
+	fi
+	exit 0
 }
 
 # ensure_session SESSION DIR creates SESSION when it is missing. Its one window,
