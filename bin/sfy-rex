@@ -50,26 +50,54 @@ find_rex() {
 	fi
 }
 
-# parse NAME sets $kind to what NAME names: lead (lead, main, *-lead, *-main),
-# serve (the sfy process: sfy, *-sfy), block (block:<uuid>), session
-# (session:<uuid>), or task (any other name, a worker or reviewer window).
+# read_home sets $factory and $prefix from $SFY_HOME, as sfy's config.Prefix
+# does: the folder's base name without a leading dot, in lower case, with each
+# character outside a-z, 0-9 and - replaced by -. The prefix is the factory and
+# a -, or empty for $HOME/.sfy. Both stay empty without $SFY_HOME.
+read_home() {
+	factory='' prefix=''
+	home=${SFY_HOME:-}
+	[ -n "$home" ] || return 0
+	home=${home%/}
+	base=${home##*/}
+	factory=$(printf '%s' "${base#.}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')
+	[ "$home" = "$HOME/.sfy" ] || prefix=$factory-
+}
+
+# parse NAME sets $agent to NAME without the factory's prefix, and $kind to
+# what NAME names: lead, serve (the sfy process), block (block:<uuid>),
+# session (session:<uuid>), or task (any other agent). Without $SFY_HOME it
+# keeps the old rules: lead is lead, main, *-lead or *-main, and serve is sfy
+# or *-sfy.
 parse() {
+	agent=${1#"$prefix"}
 	case $1 in
-	lead | main | *-lead | *-main) kind=lead ;;
-	sfy | *-sfy) kind=serve ;;
 	block:*) kind=block ;;
 	session:*) kind=session ;;
-	*) kind=task ;;
+	*)
+		kind=task
+		case $agent in
+		lead | main) kind=lead ;;
+		sfy) kind=serve ;;
+		esac
+		[ -z "$factory" ] || return 0
+		case $agent in
+		*-lead | *-main) kind=lead ;;
+		*-sfy) kind=serve ;;
+		esac
+		;;
 	esac
 }
 
-# agents_session NAME sets $session to the rex session of a worker window. The
-# prefix is everything before worker- or review-.
+# agents_session NAME sets $session to the old agents session of a worker
+# window. The old start placed the window there, so the rule stays as it was:
+# the prefix is everything before the first worker- or review- in NAME, and a
+# NAME without one uses sfy-agents.
 agents_session() {
-	prefix=${1%%worker-*}
-	[ "$prefix" != "$1" ] || prefix=${1%%review-*}
-	[ "$prefix" != "$1" ] || prefix=
-	session=${prefix:-sfy-}agents
+	p=${1%%worker-*}
+	[ "$p" != "$1" ] || p=${1%%review-*}
+	[ "$p" != "$1" ] || p=
+	session=${p:-sfy-}agents
 }
 
 # locate NAME sets $kind as parse does, and $scope_args to the rex flags that
@@ -186,21 +214,29 @@ escape() {
 alive() {
 	locate "$1"
 	# shellcheck disable=SC2086
-	out=$("$rex" --autostart=false block call $scope_args process 2>&1)
+	process_state $scope_args
+	exit
+}
+
+# process_state SCOPE... returns 0 when the pane that the rex flags SCOPE
+# select runs a live child. It returns 1 when the pane is missing or its child
+# ended, and 2 with a message when the reply says neither.
+process_state() {
+	out=$("$rex" --autostart=false block call "$@" process 2>&1)
 	rc=$?
-	case $out in *"not found"*) exit 1 ;; esac
+	case $out in *"not found"*) return 1 ;; esac
 	if [ $rc -ne 0 ]; then
 		printf '%s\n' "$out" >&2
-		exit 2
+		return 2
 	fi
 	# A live reply also holds "last_exit":null, so test for a live child
 	# first. A dead window kept open by --keep-open has a last_exit object and
 	# no child.
 	case $out in
-	*'"child":{'* | *'"child": {'*) exit 0 ;;
-	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) exit 1 ;;
+	*'"child":{'* | *'"child": {'*) return 0 ;;
+	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) return 1 ;;
 	esac
-	exit 2
+	return 2
 }
 
 # lone_session SESSION succeeds when the session holds exactly one pane. When
@@ -326,6 +362,7 @@ usage() {
 	exit 64
 }
 
+read_home
 # With SFY_REX_SOURCE set, a test sources this file to call its functions.
 [ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
@@ -353,7 +390,7 @@ send)
 escape)
 	[ $# -eq 1 ] || usage
 	parse "$1"
-	case $kind in serve | session)
+	case $kind:$1 in serve:* | session:* | *:sfy | *:*-sfy)
 		echo "sfy-rex escape: $1 is the sfy process or a session address, so escape refuses it" >&2
 		exit 64
 		;;

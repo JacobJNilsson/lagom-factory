@@ -11,6 +11,7 @@ script=$here/../bin/sfy-rex
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin" "$tmp/empty" "$tmp/home"
+unset SFY_HOME
 
 cat > "$tmp/bin/rex" <<'STUB'
 #!/bin/sh
