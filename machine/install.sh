@@ -467,6 +467,10 @@ requirements() {
 		"install Go to /usr/local/go and add /usr/local/go/bin to PATH" "brew install go"
 	printf '%s|%s|%s|%s\n' "on_path git" "git is not on PATH" "sudo apt install git" "brew install git"
 	printf '%s|%s|%s|%s\n' "on_path gh" "gh is not on PATH" "sudo apt install gh" "brew install gh"
+	printf '%s|%s|%s|%s\n' "on_path sfy" "sfy is not on PATH" \
+		"download sfy from https://github.com/JacobJNilsson/simple-factory/releases into ~/.local/bin, see docs/new-machine.md" \
+		"brew install jacobjnilsson/tap/sfy"
+	printf '%s|%s|%s|%s\n' "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
 	for tool in $TOOLS; do
 		bin=$(tool_bin "$tool")
 		fix="machine/install.sh (go install $tool into $gobin), and put $gobin on PATH"

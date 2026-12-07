@@ -11,7 +11,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 1. Install the sandbox packages and git. Without bubblewrap and socat, Claude's sandbox cannot start and every worker exits at once. Install `gh` from [cli.github.com](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) if your repository has no package.
 
    ```sh
-   sudo apt install bubblewrap socat git gh
+   sudo apt install bubblewrap socat git gh jq
    ```
 
 2. Allow bwrap to create user namespaces. Ubuntu 24.04 and later block this for unprivileged programs. Install the AppArmor profile from this repo and load it. Skip this step on a system without AppArmor.
@@ -80,7 +80,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
 1. Install [Homebrew](https://brew.sh), then the tools. Homebrew puts them on the `PATH`.
 
    ```sh
-   brew install git gh go tmux
+   brew install git gh go jq tmux
    brew install jacobjnilsson/tap/sfy
    ```
 
