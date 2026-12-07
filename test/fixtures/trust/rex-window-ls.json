@@ -1,6 +1,6 @@
 {
   "session_id": "session:01a23733-f297-79c8-9796-514e721cc59b",
-  "label": "jacobjnilsson-agents",
+  "label": "acme-agents",
   "windows": [
     {
       "window_id": "window:01a23733-f2a6-707a-b27b-2bc2c5863df2",
@@ -8,7 +8,7 @@
     },
     {
       "window_id": "window:01a239d8-e342-7ee4-b1af-f05b0d718051",
-      "label": "jacobjnilsson-worker-t445"
+      "label": "acme-worker-t445"
     }
   ]
 }

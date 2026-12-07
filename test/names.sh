@@ -49,7 +49,7 @@ live=$(cat "$here/process-live.json")
 dead=$(cat "$here/process-dead.json")
 missing=$(cat "$here/process-missing.txt")
 
-for n in lead main sfy carboncloud-lead work-main work-sfy; do
+for n in lead main sfy acme-lead work-main work-sfy; do
   run "start $n" "new $n -c /work/d --keep-open -- echo hi" 0 start $n /work/d echo hi
   run "send $n" "send -s $n -- hello
 send-key -s $n enter" 0 send $n hello
@@ -121,7 +121,7 @@ run "stop $b closes only the pane" "--autostart=false block close $b" 0 stop $b
 # calls no rex, because a session may hold other panes.
 run "escape worker-t3" "--autostart=false send-key -s sfy-agents -w worker-t3 escape" 0 escape worker-t3
 run "escape work-review-t3-1" "--autostart=false send-key -s work-agents -w work-review-t3-1 escape" 0 escape work-review-t3-1
-for n in lead carboncloud-lead main work-main; do
+for n in lead acme-lead main work-main; do
   run "escape $n" "--autostart=false send-key -s $n escape" 0 escape $n
 done
 run "escape $b" "--autostart=false send-key -b $b escape" 0 escape $b
@@ -151,7 +151,7 @@ target_case() {
   run "target $1" "" 0 target "$1"
   expect_out "target $1 prints $2" "$2"
 }
-for n in lead main sfy carboncloud-lead work-main work-sfy $a; do
+for n in lead main sfy acme-lead work-main work-sfy $a; do
   target_case "$n" "-s $n"
 done
 target_case "$b" "-b $b"
@@ -163,12 +163,12 @@ target_case work-review-t3-1 "-s work-agents -w work-review-t3-1"
 # reply in the fixture are not printed. The lead has no window, so panes
 # skips it. A failed listing prints nothing.
 ls_json=$(cat "$here/fixtures/trust/rex-window-ls.json")
-WINDOW_LS_OUT=$ls_json run "panes lists each agents session once" "--autostart=false window ls -s jacobjnilsson-agents --json
+WINDOW_LS_OUT=$ls_json run "panes lists each agents session once" "--autostart=false window ls -s acme-agents --json
 --autostart=false window ls -s sfy-agents --json" 0 \
-  panes jacobjnilsson-worker-t445 jacobjnilsson-review-t9-1 worker-t1 jacobjnilsson-agents lead jacobjnilsson-worker-t2
-expect_out "panes prints the names that have a window" jacobjnilsson-worker-t445
+  panes acme-worker-t445 acme-review-t9-1 worker-t1 acme-agents lead acme-worker-t2
+expect_out "panes prints the names that have a window" acme-worker-t445
 WINDOW_LS_OUT=$ls_json WINDOW_LS_RC=3 run "panes when the session is missing" \
-  "--autostart=false window ls -s jacobjnilsson-agents --json" 0 panes jacobjnilsson-worker-t445
+  "--autostart=false window ls -s acme-agents --json" 0 panes acme-worker-t445
 expect_out "panes prints nothing when the listing fails" ""
 run "panes without names" "" 0 panes
 expect_out "panes without names prints nothing" ""

@@ -26,7 +26,7 @@ These rules replace the built-in "Keep notes.md short" section.
 
 - Every question for the operator, every action the operator must take, and every instruction for later lives in `notes.md`, in "Questions for the operator".
 - Write the exact commands of each action in `notes.md`.
-- This holds for every channel: chat, Signal and web.
+- This holds for every channel that reaches you.
 - Write the item into `notes.md` in the same turn, before you send the message.
 - Let the message only point at the item, for example "See notes, question 2."
 - Before you end a turn whose message asks the operator anything, check that `notes.md` holds that item.

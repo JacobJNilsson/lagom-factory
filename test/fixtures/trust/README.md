@@ -7,4 +7,6 @@
 - `dialog-cursor-no.txt` shows the dialog with the cursor on "No, exit".
 - `prompt.txt` shows a session after the dialog, at the input prompt.
 
+`rex-window-ls.json` is a real reply of `rex window ls --json`, with its session and window labels renamed to start with `acme-`.
+
 The screens are written by hand from the wording that Claude Code versions show. No live pane was captured for them, because the worker sandbox cannot run a terminal multiplexer. Replace them with real captures from `rex capture --unwrap --trim` or `tmux capture-pane -p -J` when one is at hand.
