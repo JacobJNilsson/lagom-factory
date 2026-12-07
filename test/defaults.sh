@@ -26,6 +26,9 @@ for kind in worker reviewer; do
 done
 [ -d "$repo/defaults/prompts/lead.d" ] || fail "no defaults/prompts/lead.d"
 [ ! -e "$repo/defaults/prompts/main.d" ] || fail "defaults/prompts/main.d still exists"
+if grep -rnF 'main.d/' "$repo/defaults/prompts"; then
+	fail "a file under defaults/prompts names main.d/"
+fi
 
 for f in defaults/config.toml machine/rex.toml; do
 	if grep -Eq '^\[?session_settings\.main\]|^main[ =]|show_main' "$repo/$f"; then

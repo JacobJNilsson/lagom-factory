@@ -2,7 +2,7 @@
 
 Run every task that changes a repo in two steps: a plan task, then an implementation task.
 
-The plan model is `claude-opus-5-5`. This is the only place that names it. Change the model here. A factory overrides this file with its own `main.d/plan-first.md`.
+The plan model is `claude-opus-5-5`. This is the only place that names it. Change the model here. A factory overrides this file with its own `lead.d/plan-first.md`.
 
 1. Create the plan task.
    - Give it a `## Model` section with the plan model. Give it no `## Repo` section, because the planner clones the repo blobless into its workspace to read it. Name the repo url in the Description.
