@@ -333,7 +333,7 @@ app.slice                    CPUWeight=100
   rex.service                CPUWeight=200
     server/                  the Rex server
     terminal-<id>/           a lead, or any other pane
-  sfy-web.service and the other services
+  other user services
 sfy.slice                    CPUWeight=10
   sfy-agents.slice           CPUWeight=10
     run-*.scope              one worker, reviewer or Check
