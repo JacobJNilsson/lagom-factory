@@ -4,8 +4,9 @@
 # lfy gives its factories the name prefix lfy-, so a lagom factory and a plain
 # sfy factory of one working folder get distinct factory folders. Before it
 # starts, restarts or registers a factory (or runs bare), lfy creates the
-# factory folder and links each entry of defaults/ into it. A second run changes
-# nothing, and a git pull in this clone updates every lfy factory.
+# factory folder and adds defaults/ to its bases file, which needs sfy 0.19.0 or
+# newer. A second run changes nothing, and a git pull in this clone updates
+# every lfy factory.
 #
 # Usage: lfy [sfy arguments]
 set -eu
@@ -25,7 +26,7 @@ while [ -L "$self" ]; do
 	esac
 done
 repo=$(cd "$(dirname "$self")/.." && pwd)
-. "$repo/lib/link.sh"
+. "$repo/lib/bases.sh"
 
 SFY_NAME_PREFIX=lfy-
 export SFY_NAME_PREFIX
@@ -34,17 +35,33 @@ export SFY_NAME_PREFIX
 if [ -z "${SFY_HOME:-}" ]; then
 	case "${1:-}" in
 	"" | up | restart | register)
+		# An older sfy ignores the bases file and would start without defaults/.
+		version=$(sfy --version)
+		case "$version" in
+		0.19.* | 0.[2-9][0-9].* | [1-9]*.*) ;;
+		*)
+			echo "lfy: sfy 0.19.0 or newer is required, found $version. Update sfy first." >&2
+			exit 1
+			;;
+		esac
 		folder=$(sfy factory-folder --create)
 		if [ "$folder" = "$HOME/.sfy" ]; then
 			echo "lfy: the factory folder is $folder, which holds machine settings only" >&2
 			exit 1
 		fi
-		for entry in "$repo"/defaults/*; do
-			[ -e "$entry" ] || continue
-			out=$(link "$entry" "$folder/$(basename "$entry")")
-			case "$out" in
-			ok:*) ;;
-			*) printf '%s\n' "$out" ;;
+		# sfy refuses a base folder that others can write, as a clone made under
+		# umask 002 is.
+		chmod go-w "$repo/defaults"
+		add_base "$folder" "$repo/defaults"
+		# An earlier lfy linked the entries of defaults/ into the factory folder.
+		# A link left there would apply that entry a second time, above the bases.
+		for entry in "$folder"/*; do
+			[ -L "$entry" ] || continue
+			case $(readlink "$entry") in
+			"$repo"/defaults/*)
+				rm "$entry"
+				echo "removed: $entry pointed into $repo/defaults"
+				;;
 			esac
 		done
 		;;

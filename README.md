@@ -11,7 +11,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
 - [git](https://git-scm.com/downloads) and the [GitHub CLI `gh`](https://cli.github.com/). The pull request flow needs `gh`.
 - [Go](https://go.dev/dl/), to build the helper tools.
-- [sfy](https://github.com/JacobJNilsson/simple-factory), the core that lagom-factory configures.
+- [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
 - A terminal tool, either Rex, a terminal app that you install on its own, or [tmux](https://github.com/tmux/tmux/wiki/Installing). lagom-factory uses Rex by default. Without Rex, use tmux (see [No Rex? Use tmux](#no-rex-use-tmux)).
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
 - The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). `machine/install.sh` clones and links them for you.
@@ -47,11 +47,19 @@ cd ~/my-factory
 lfy
 ```
 
-lfy creates the factory folder `~/.sfy/factories/lfy-my-factory/`, links the lagom defaults from `defaults/` into it, and passes the command to sfy. It writes nothing into your folder. Every other command works the same way: `lfy status`, `lfy down`, `lfy restart`. The name prefix `lfy-` keeps a factory that you start with `sfy` in the same folder apart from the lagom factory.
+lfy creates the factory folder `~/.sfy/factories/lfy-my-factory/`, adds the clone's `defaults/` to the `bases` file there, and passes the command to sfy. It writes nothing into your folder. Every other command works the same way: `lfy status`, `lfy down`, `lfy restart`. The name prefix `lfy-` keeps a factory that you start with `sfy` in the same folder apart from the lagom factory.
 
 In an agent session that you opened yourself, run `lfy register`. The session becomes the lead of the factory for its folder. This needs a terminal set with a `whoami` template, which Rex has, and sfy's user hooks from `sfy hooks install`.
 
-A `git pull` in the clone updates the defaults of every lfy factory. Run `lfy restart` to apply them, or after a move of the clone. `sfy restart --update` updates sfy only. lfy needs sfy 0.3.0 or later.
+A `git pull` in the clone updates the defaults of every lfy factory. Restart a factory to apply them. `sfy restart --update` updates sfy only. lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error.
+
+### The bases file
+
+`bases` in a factory folder lists folders, one absolute path per line. Each folder has the shape of a factory folder. sfy reads them above its built-ins and below the factory folder, and a later line wins. sfy refuses a base folder that group or others can write, and a clone made under umask 002 has such a `defaults/`. So lfy runs `chmod go-w` on `defaults/` before it adds the line. 
+
+A wrapper that runs sfy itself can source `lib/bases.sh`. It calls `add_base FOLDER DIR` for lagom's `defaults/` first and then for its own folder, so its own settings win.
+
+An earlier lfy linked the entries of `defaults/` into the factory folder. The first `lfy`, `lfy up`, `lfy restart` or `lfy register` removes those links and keeps everything else in the folder.
 
 ### What to expect
 
@@ -81,7 +89,7 @@ Everything else works the same: prompts, branch names, the pull request flow, pl
 
 ## Layout
 
-- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. lfy links each entry of `defaults/` into the factory folder.
+- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. lfy adds `defaults/` to [the bases file](#the-bases-file) of each factory.
 - `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml`.
 - `bin/lfy` is the command that starts a lagom factory.
 
@@ -142,7 +150,7 @@ The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prom
 
 ## Code standards in review
 
-`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. `defaults/prompts/reviewer.d/size.md` fails the round on a diff of more than 400 hand-written changed lines. It also fails the round on long if chains on strings, on tests that repeat setup, and on `unslop` findings. `defaults/prompts/worker.d/skills.md` holds the matching worker rules: which skills to load at which step, the PR size limit, commits in a PR and test first. lfy links `defaults/` into the factory folder, so every lagom factory's reviewer gets `code-standards.md` and `size.md`, and every worker gets `skills.md`.
+`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. `defaults/prompts/reviewer.d/size.md` fails the round on a diff of more than 400 hand-written changed lines. It also fails the round on long if chains on strings, on tests that repeat setup, and on `unslop` findings. `defaults/prompts/worker.d/skills.md` holds the matching worker rules: which skills to load at which step, the PR size limit, commits in a PR and test first. Every lagom factory reads `defaults/`, so its reviewer gets `code-standards.md` and `size.md`, and every worker gets `skills.md`.
 
 ## Commit shape
 
@@ -251,9 +259,9 @@ The main agent skips the plan task for trivial changes (a one-line config change
 2. Run `./install.sh`.
 3. Run `lfy restart` in each lagom factory. To update later, run `git pull` in the clone, then `lfy restart`.
 
-The links use absolute paths. After a move of the clone, run `./install.sh` again, then `lfy restart` in each lagom factory.
+The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, and `lfy restart` in each lagom factory.
 
-`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex` and `bin/lagom-trust` into `~/.local/bin`, and `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because lfy links `defaults/` into the factory folder. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional first argument, a home folder to install into. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex` and `bin/lagom-trust` into `~/.local/bin`, and `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional first argument, a home folder to install into. It defaults to `$HOME`. Running the script twice changes nothing the second time.
 
 ## Set up a machine
 
@@ -268,7 +276,7 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 - On Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - On Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
 - A Rex config that turns off Rex's Claude resume rule. See [Keep Rex from resuming Claude](#keep-rex-from-resuming-claude).
-- Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. lfy links `defaults/` into the factory folder, so only agents of a lagom factory get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
+- Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. Only a lagom factory reads `defaults/`, so only its agents get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
 
 ### What it needs first
 

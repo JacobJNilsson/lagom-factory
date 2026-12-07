@@ -31,7 +31,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
    - tmux: `sudo apt install tmux`. Then follow [No Rex? Use tmux](../README.md#no-rex-use-tmux) in the README.
    - Rex: install the app and link its CLI to `/usr/local/bin/rex`.
 
-5. Install sfy. Download the amd64 or arm64 tarball from the [simple-factory releases](https://github.com/JacobJNilsson/simple-factory/releases) and put `sfy` in `~/.local/bin`. Link it once with sudo. Later updates with `sfy restart --update` replace the binary and need no sudo.
+5. Install sfy 0.19.0 or newer, which lfy needs. Download the amd64 or arm64 tarball from the [simple-factory releases](https://github.com/JacobJNilsson/simple-factory/releases) and put `sfy` in `~/.local/bin`. Link it once with sudo. Later updates with `sfy restart --update` replace the binary and need no sudo.
 
    ```sh
    sudo ln -s ~/.local/bin/sfy /usr/local/bin/sfy
@@ -84,7 +84,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
    brew install jacobjnilsson/tap/sfy
    ```
 
-   Leave out `tmux` if you use Rex. The sandbox uses Seatbelt, so you need neither bubblewrap, socat nor the AppArmor profile. `machine/install.sh --check` skips them on macOS.
+   lfy needs sfy 0.19.0 or newer. Leave out `tmux` if you use Rex. The sandbox uses Seatbelt, so you need neither bubblewrap, socat nor the AppArmor profile. `machine/install.sh --check` skips them on macOS.
 
 2. Install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), then run `claude` once to log in.
 
