@@ -4,8 +4,8 @@
 #
 # It links bin/lfy, bin/mdwatch, bin/sfy-rex and bin/lagom-trust into
 # <home>/.local/bin and machine/rex.toml into <home>/.sfy/config.d. It links no
-# config.toml and no prompt into <home>/.sfy. lfy links defaults/ into the
-# factory folder of each lagom factory.
+# config.toml and no prompt into <home>/.sfy. lfy adds defaults/ to the bases
+# file of each lagom factory.
 set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +22,10 @@ esac
 	exit 2
 }
 home=${1:-$HOME}
+
+# sfy refuses a base folder that others can write, as a clone made under umask
+# 002 is.
+chmod go-w "$repo/defaults"
 
 link "$repo/bin/lfy" "$home/.local/bin/lfy"
 link "$repo/bin/mdwatch" "$home/.local/bin/mdwatch"
