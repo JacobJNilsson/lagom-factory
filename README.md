@@ -9,7 +9,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 ### Prerequisites
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
-- [git](https://git-scm.com/downloads) and the [GitHub CLI `gh`](https://cli.github.com/). The pull request flow needs `gh`.
+- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust` needs. The pull request flow needs `gh`.
 - [Go](https://go.dev/dl/), to build the helper tools.
 - [sfy](https://github.com/JacobJNilsson/simple-factory), the core that lagom-factory configures.
 - A terminal tool, either Rex, a terminal app that you install on its own, or [tmux](https://github.com/tmux/tmux/wiki/Installing). lagom-factory uses Rex by default. Without Rex, use tmux (see [No Rex? Use tmux](#no-rex-use-tmux)).
@@ -22,7 +22,7 @@ Steps 1 to 4 below cover all of these. [docs/new-machine.md](docs/new-machine.md
 
 Do these steps in order.
 
-1. Install git, `gh`, Go, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat` and load the AppArmor profile. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
+1. Install git, `gh`, `jq`, Go, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat` and load the AppArmor profile. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
 2. Install sfy. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
 3. Set a git identity with `git config --global`, then run `gh auth login` and `gh auth refresh -h github.com -s workflow`.
 4. Clone this repo and install the tools and skills. Add `--multiplexer tmux` to the check if you use tmux.

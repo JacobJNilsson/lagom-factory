@@ -55,7 +55,7 @@ has "install the Rex app" "$out"
 
 # Everything present and healthy. gh sees the workflow scope only in the
 # checked home.
-for t in bwrap socat rex claude $tool_bins; do fake $t; done
+for t in bwrap socat rex claude sfy jq $tool_bins; do fake $t; done
 # The fake rex logs its arguments. By default it accepts every config file
 # and lists the Claude resume rule as removed. OLD_REX makes it reject every
 # file, like a Rex without resume rules. REX_OUT replaces its output.
@@ -71,6 +71,15 @@ expect "healthy machine exits 0" 0 $st
 has "nothing is missing" "$out"
 has "rex config check $(dirname "$here")/machine/rex/lagom.lua" "$(cat "$tmp/calls")"
 has "rex config check $tmp/home/.config/rex/init.lua" "$(cat "$tmp/calls")"
+
+# A machine without sfy or jq is not ready.
+for t in sfy jq; do
+  rm "$tmp/bin/$t"
+  out=$(run) && st=0 || st=$?
+  expect "no $t exits 1" 1 $st
+  has "MISSING: $t is not on PATH" "$out"
+  fake $t
+done
 
 # The Rex resume row. A Rex without resume rules passes with a note. A Rex
 # that keeps the Claude rule fails on both OSes, and the tmux check skips it.
