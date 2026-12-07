@@ -59,22 +59,25 @@ A `git pull` in the clone updates the defaults of every lfy factory. Run `lfy re
 - Each worker works in its own git worktree. A fresh reviewer checks each result.
 - A worker or reviewer stops at Claude Code's trust dialog the first time a task uses a new repo. Run `lagom-trust pending` to list the waiting agents. Accept one with `lagom-trust accept`, or attach to its session. To skip the dialog, run `lagom-trust sync` before you start tasks for a new repo. See [Folder trust](#folder-trust).
 - With Rex, `notes.md` and `status.md` open in panes beside the main agent. Workers and reviewers appear as windows in the Rex session of the factory, named `<prefix>agents`. See [Sessions in Rex](#sessions-in-rex). A name without a prefix goes to `sfy-agents`.
-- With tmux, no panes open. Run `sfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t worker-<id>` to watch one.
-- Run `sfy down` from a terminal outside the agent sessions to stop everything. Run `sfy up` in the same folder to start again.
+- With tmux, no panes open. Run `lfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t worker-<id>` to watch one.
+- The sfy process runs without a window. Its log is `~/.sfy/factories/lfy-<name>/sfy.log`.
+- Run `lfy down` from a terminal outside the agent sessions to stop everything. Run `lfy up` in the same folder to start again.
 
 ### No Rex? Use tmux
 
-sfy ships a tmux template set, so no template in this repo is needed. `install.sh` links `machine/rex.toml` into `~/.sfy/config.d`, and that file sets `multiplexer = "rex"`. A key in `~/.sfy/config.toml` wins over the files of `config.d`. Put the override there:
+sfy ships a tmux template set, so no template in this repo is needed. `install.sh` links `machine/rex.toml` into `~/.sfy/config.d`, and that file sets `multiplexer = "rex"`. A key in `~/.sfy/config.toml` wins over the files of `config.d`.
 
-```sh
-printf 'multiplexer = "tmux"\n' > ~/.sfy/config.toml
+Add the line `multiplexer = "tmux"` to `~/.sfy/config.toml`. Create the file when it does not exist. When the file already sets `multiplexer`, change that line.
+
+```toml
+multiplexer = "tmux"
 ```
 
 Run `lfy` inside a tmux pane. sfy then makes that pane the main agent. Outside tmux, sfy starts the main agent in a new tmux session, and `tmux ls` shows its name.
 
 What the tmux path loses, because these features call Rex through `bin/sfy-rex`:
 
-- The `notes.md` and `status.md` panes. The tmux set has no `show_lead` template. Open both files from `~/.sfy/factories/<name>/` in any viewer, or run `sfy status`.
+- The `notes.md` and `status.md` panes. The tmux set has no `show_lead` template. Open both files from `~/.sfy/factories/lfy-<name>/` in any viewer, or run `lfy status`.
 - One shared Rex session for the workers and reviewers of a factory. Each worker and reviewer gets its own tmux session.
 
 Everything else works the same: prompts, branch names, the pull request flow, plan first, and the writing rules.
@@ -92,7 +95,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Default | Where | Override |
 | --- | --- | --- |
 | `max_workers = 4` | `defaults/config.toml` | `max_workers` in `.sfy/config.toml` |
-| `headless = true`: sfy starts sessions without terminal windows | `defaults/config.toml` | `headless` in `.sfy/config.toml` |
+| `headless = true`: the sfy process runs detached, with its log in `sfy.log` in the factory folder | `defaults/config.toml` | `headless` in `.sfy/config.toml` |
 | Code Mode for the lead: `env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1" }` in `[session_settings.lead]` | `defaults/config.toml` | `env` in `[session_settings.lead]` of `.sfy/config.toml` |
 | Rex as multiplexer | `machine/rex.toml`, `bin/sfy-rex` | `multiplexer` in `~/.sfy/config.toml` |
 | Plan model `claude-opus-5-5` | `defaults/prompts/lead.d/plan-first.md` | `.sfy/prompts/lead.d/plan-first.md` |
@@ -148,9 +151,9 @@ The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prom
 
 Each commit of a branch holds one logical change in its final form. Three prompt files apply the rule.
 
-- `prompts/worker.d/commit-shape.md`: the worker folds a review or CI fix into the commit it fixes, with `git commit --fixup=<sha>` and `GIT_SEQUENCE_EDITOR=true git rebase --autosquash -i <base>`. Before it reports done, it checks `git log --oneline <base>..HEAD`. A repo's own rule wins, such as `fixup!` commits in a comment task after a human review starts.
-- `prompts/reviewer.d/code-standards.md`: the reviewer reads `git log <base>..HEAD`. It fails the round when a commit changes lines an earlier commit of the branch added, or when a message describes a review round. It names the commits to fold.
-- `prompts/main.d/commit-shape.md`: when the lead sends a CI failure or a flaw back with `sfy task feedback`, it names the commit that the fix belongs in and asks the worker to fold it there.
+- `defaults/prompts/worker.d/commit-shape.md`: the worker folds a review or CI fix into the commit it fixes, with `git commit --fixup=<sha>` and `GIT_SEQUENCE_EDITOR=true git rebase --autosquash -i <base>`. Before it reports done, it checks `git log --oneline <base>..HEAD`. A repo's own rule wins, such as `fixup!` commits in a comment task after a human review starts.
+- `defaults/prompts/reviewer.d/code-standards.md`: the reviewer reads `git log <base>..HEAD`. It fails the round when a commit changes lines an earlier commit of the branch added, or when a message describes a review round. It names the commits to fold.
+- `defaults/prompts/lead.d/commit-shape.md`: when the lead sends a CI failure or a flaw back with `sfy task feedback`, it names the commit that the fix belongs in and asks the worker to fold it there.
 
 ## Notifications
 

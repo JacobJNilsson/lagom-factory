@@ -68,10 +68,10 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
     ```sh
     machine/install.sh --check
-    claude -p --settings ~/.sfy/sessions/worker-<id>/settings.json "hi"
+    claude -p --settings ~/.sfy/factories/lfy-<name>/sessions/worker-<id>/settings.json "hi"
     ```
 
-    The second command needs a worker session, so run it after your first factory has started a worker.
+    The second command needs a worker session, so run it after your first factory has started a worker. `ls ~/.sfy/factories` shows the factory names.
 
 Then start a factory with `lfy` in its folder, as in the [README](../README.md#start-your-first-factory).
 
