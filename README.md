@@ -381,3 +381,7 @@ A later install replaces only the lines between the two markers, in place. Your 
 `machine/install.sh --check` runs `rex config check` on `~/.config/rex/init.lua` and reports `Rex can resume Claude sessions on its own` unless the output lists the Claude rule as removed. For a Rex without resume rules, it prints a note and counts the row as ok. `--multiplexer tmux` skips the row.
 
 To undo it, delete the block from `~/.config/rex/init.lua` and remove `~/.config/rex/lagom.lua`. Later installs add the block again.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
