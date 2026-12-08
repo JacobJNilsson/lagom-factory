@@ -39,7 +39,8 @@ has "Install it with brew install glow" "$out"
 
 # Everything present and healthy. gh sees the workflow scope only in the
 # checked home. glow is optional, so it stays absent for now.
-for t in bwrap socat rex claude sfy jq; do fake $t; done
+for t in bwrap socat rex claude jq; do fake $t; done
+fake sfy 'echo "${SFY_VERSION-0.19.0}"'
 # The fake rex logs its arguments. By default it accepts every config file
 # and lists the Claude resume rule as removed. OLD_REX makes it reject every
 # file, like a Rex without resume rules. REX_OUT replaces its output.
@@ -66,12 +67,28 @@ rm "$tmp/bin/glow"
 
 # A machine without sfy or jq is not ready.
 for t in sfy jq; do
-  rm "$tmp/bin/$t"
+  mv "$tmp/bin/$t" "$tmp/saved"
   out=$(run) && st=0 || st=$?
   expect "no $t exits 1" 1 $st
   has "MISSING: $t is not on PATH" "$out"
-  fake $t
+  lacks "sfy is older" "$out"
+  mv "$tmp/saved" "$tmp/bin/$t"
 done
+
+# The sfy version row. Each part compares as a number, so 0.9.0 is older than
+# 0.19.0. A dev build fails, because bin/lfy refuses it.
+for v in 0.9.0 0.18.9 dev; do
+  out=$(SFY_VERSION=$v run) && st=0 || st=$?
+  expect "sfy $v exits 1" 1 $st
+  has "MISSING: sfy is older than 0.19.0" "$out"
+  has "fix: sfy restart --update" "$out"
+done
+for v in 0.19.0 v0.19.0 0.20.1 1.0.0; do
+  out=$(SFY_VERSION=$v run) && st=0 || st=$?
+  expect "sfy $v exits 0" 0 $st
+done
+out=$(SFY_VERSION=0.18.9 CHECK_OS=Darwin run) && st=0 || st=$?
+has "fix: brew upgrade sfy" "$out"
 
 # The Rex resume row. A Rex without resume rules passes with a note. A Rex
 # that keeps the Claude rule fails on both OSes, and the tmux check skips it.
