@@ -110,11 +110,12 @@ good=0::/user.slice/user@4242.service/sfy.slice/sfy-agents.slice/run-r1.scope
 h=$tmp/home
 cfg=$h/.sfy/config.d/60-lagom-agents.toml
 dropin=$h/.config/systemd/user/rex.service.d/50-lagom.conf
-install() {
+run_install() {
 	rm -f "$tmp/calls"
 	HOME=$h XDG_RUNTIME_DIR=$bus FAKE_CGROUP=${FAKE_CGROUP:-$good} SFY_NAME_PREFIX=x \
 		PATH="$tmp/bin:$tmp/core" sh "$repo/machine/install.sh" --no-tools --no-skills "$@" 2>&1
 }
+install() { run_install --slice "$@"; }
 
 out=$(install) || bad "install failed: $out"
 links=$(printf '%s\n' "$out" | sed -n 's/^linked: \([^ ]*\) .*/\1/p')
@@ -193,8 +194,13 @@ mv "$tmp/bin/systemctl" "$tmp/systemctl"
 out=$(install) || bad "install without systemctl failed"
 skipped "no systemctl" "$out"
 mv "$tmp/systemctl" "$tmp/bin/systemctl"
-out=$(install --no-slice) || bad "--no-slice install failed"
-case $out in *linked:*) bad "--no-slice linked: $out" ;; *) ok "--no-slice links nothing" ;; esac
-[ ! -e "$tmp/calls" ] && ok "--no-slice calls no fake" || bad "--no-slice called a fake"
+
+# Without --slice the install sets up no slice. It still takes --no-slice.
+for flag in "" --no-slice; do
+	name=${flag:-no flag}
+	out=$(run_install $flag) || bad "$name: install failed: $out"
+	case $out in *linked:*) bad "$name linked: $out" ;; *) ok "$name links nothing" ;; esac
+	[ ! -e "$tmp/calls" ] && ok "$name calls no fake" || bad "$name called: $(cat "$tmp/calls")"
+done
 
 exit $fail
