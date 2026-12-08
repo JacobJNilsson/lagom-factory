@@ -62,6 +62,8 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
    ./install.sh
    ```
 
+   With Rex, run `./install.sh --rex` instead of `./install.sh`.
+
    `./install.sh` links `lfy` into `~/.local/bin`. After the install, restart each running factory so its agents start in the slice. To update lagom later, run `git pull` in the clone, then `lfy restart` in each lagom factory. `sfy restart --update` updates sfy only.
 
 10. Test the setup. Check the whole list, then test the sandbox in a worker folder.
@@ -92,7 +94,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
 
 4. Put `~/go/bin` and `~/.local/bin` on the `PATH`, in your shell profile. Go tools land in `~/go/bin`, or in `GOBIN` when you set it.
 
-5. Set the git identity, log in to GitHub with the `workflow` scope, and run `machine/install.sh --clone-skills` and `./install.sh`. These are steps 7, 8 and 9 of the Linux list.
+5. Set the git identity, log in to GitHub with the `workflow` scope, and run `machine/install.sh --clone-skills` and `./install.sh`, or `./install.sh --rex` with Rex. These are steps 7, 8 and 9 of the Linux list.
 
 6. Run `machine/install.sh --check`, with `--multiplexer tmux` if you use tmux. Fix each item it lists.
 
