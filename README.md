@@ -12,7 +12,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 - [git](https://git-scm.com/downloads) and the [GitHub CLI `gh`](https://cli.github.com/). The pull request flow needs `gh`.
 - [Go](https://go.dev/dl/), to build the helper tools.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
-- A terminal tool, either Rex, a terminal app that you install on its own, or [tmux](https://github.com/tmux/tmux/wiki/Installing). lagom-factory uses Rex by default. Without Rex, use tmux (see [No Rex? Use tmux](#no-rex-use-tmux)).
+- A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
 - The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). `machine/install.sh` clones and links them for you.
 
@@ -35,7 +35,7 @@ Do these steps in order.
    ```
 
    `--check` lists everything that is still missing, each with its fix. Repeat until it prints `ok: nothing is missing`. Add `~/go/bin` and `~/.local/bin` to your `PATH` if the script says so.
-5. Link `lfy` and the other scripts into `~/.local/bin`, and the Rex templates into `~/.sfy/config.d`: run `./install.sh` in the clone. Running it twice changes nothing.
+5. Link `lfy` and the other scripts into `~/.local/bin`: run `./install.sh` in the clone. With Rex, run `./install.sh --rex`, which also links the Rex templates into `~/.sfy/config.d`. Running it twice changes nothing.
 
 ### Start your first factory
 
@@ -73,13 +73,7 @@ An earlier lfy linked the entries of `defaults/` into the factory folder. The fi
 
 ### No Rex? Use tmux
 
-sfy ships a tmux template set, so no template in this repo is needed. `install.sh` links `machine/rex.toml` into `~/.sfy/config.d`, and that file sets `multiplexer = "rex"`. A key in `~/.sfy/config.toml` wins over the files of `config.d`.
-
-Add the line `multiplexer = "tmux"` to `~/.sfy/config.toml`. Create the file when it does not exist. When the file already sets `multiplexer`, change that line.
-
-```toml
-multiplexer = "tmux"
-```
+Run `./install.sh --rex` only when you use Rex.
 
 Run `lfy` inside a tmux pane. sfy then makes that pane the main agent. Outside tmux, sfy starts the main agent in a new tmux session, and `tmux ls` shows its name.
 
@@ -93,7 +87,7 @@ Everything else works the same: prompts, branch names, the pull request flow, pl
 ## Layout
 
 - `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. lfy adds `defaults/` to [the bases file](#the-bases-file) of each factory.
-- `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml`.
+- `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml` with `--rex`.
 - `bin/lfy` is the command that starts a lagom factory.
 
 ## Defaults
@@ -105,7 +99,7 @@ Each default below works out of the box. The table says how to override it. Over
 | `max_workers = 4` | `defaults/config.toml` | `max_workers` in `.sfy/config.toml` |
 | `headless = true`: the sfy process runs detached, with its log in `sfy.log` in the factory folder | `defaults/config.toml` | `headless` in `.sfy/config.toml` |
 | Code Mode for the lead: `env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1" }` in `[session_settings.lead]` | `defaults/config.toml` | `env` in `[session_settings.lead]` of `.sfy/config.toml` |
-| Rex as multiplexer | `machine/rex.toml`, `bin/sfy-rex` | `multiplexer` in `~/.sfy/config.toml` |
+| tmux as multiplexer, sfy's default. `./install.sh --rex` sets Rex | `machine/rex.toml`, `bin/sfy-rex` | `multiplexer` in `~/.sfy/config.toml` |
 | Plan model `claude-opus-5-5` | `defaults/prompts/lead.d/plan-first.md` | `.sfy/prompts/lead.d/plan-first.md` |
 | Branch names | `defaults/prompts/lead.d/branch-type.md`, `defaults/prompts/worker.d/branch-names.md` | the files of the same names in `.sfy/prompts/` |
 | Notes rules | `defaults/prompts/lead.d/notes.md` | `.sfy/prompts/lead.d/notes.md` |
@@ -259,12 +253,12 @@ The main agent skips the plan task for trivial changes (a one-line config change
 ## Install
 
 1. Clone this repo: `git clone https://github.com/JacobJNilsson/lagom-factory.git`.
-2. Run `./install.sh`.
+2. Run `./install.sh`, or `./install.sh --rex` with Rex.
 3. Run `lfy restart` in each lagom factory. To update later, run `git pull` in the clone, then `lfy restart`.
 
-The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, and `lfy restart` in each lagom factory.
+The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex, and `lfy restart` in each lagom factory.
 
-`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex` and `bin/lagom-trust` into `~/.local/bin`, and `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional first argument, a home folder to install into. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex` and `bin/lagom-trust` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
 
 ## Set up a machine
 
@@ -294,7 +288,7 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 machine/install.sh
 ```
 
-Then run the root `./install.sh` and restart sfy. Add the Go bin folder to `PATH` if the script says so.
+Then run the root `./install.sh`, or `./install.sh --rex` with Rex, and restart sfy. Add the Go bin folder to `PATH` if the script says so.
 
 Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--no-slice` skips the slice and the Rex drop-in, and with `--check` it skips their rows. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
 
