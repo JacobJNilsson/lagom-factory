@@ -46,7 +46,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
    Homebrew also runs on Linux. The tap's `sfy` cask lists Linux tarballs for arm64 and amd64, so `brew install jacobjnilsson/tap/sfy` may work if your Homebrew installs casks on Linux. This repo did not test that route. The tarball is the tested one.
 
-7. Put `~/.local/bin` on the `PATH` of your login shell. sfy v0.15.0 or newer reads that `PATH` each time the sfy process starts.
+7. Put `~/.local/bin` on the `PATH` of your login shell. sfy reads that `PATH` each time the sfy process starts.
 
 8. Set a global git identity, or workers cannot commit. Use your own name and the address that you commit with. A GitHub noreply address keeps the real address private.
 

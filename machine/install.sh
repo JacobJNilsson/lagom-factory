@@ -23,6 +23,10 @@
 #   home              home folder to install into, defaults to $HOME
 set -eu
 
+# The oldest sfy that --check accepts. bin/lfy refuses an older one, because
+# 0.19.0 is the first release that reads the bases file.
+SFY_MIN=0.19.0
+
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
 skills=1
 slice=0
@@ -314,12 +318,31 @@ install_rex_resume() {
 	fi
 }
 
+# version_ge A B succeeds when version A is B or newer. Both are
+# major.minor.patch with an optional leading v. A word such as "dev" counts as
+# 0.0.0.
+version_ge() {
+	awk -v a="${1#v}" -v b="${2#v}" 'BEGIN {
+		split(a, x, ".")
+		split(b, y, ".")
+		for (i = 1; i <= 3; i++)
+			if (x[i] + 0 != y[i] + 0) exit x[i] + 0 < y[i] + 0
+	}'
+}
+
 # The probes. Each succeeds when its requirement holds. All of them go
 # through probe.
 
 # on_path NAME succeeds when NAME is on the probe PATH.
 on_path() {
 	probe command -v "$1" >/dev/null 2>&1
+}
+
+# sfy_version_ok succeeds when sfy is missing (another row reports that) or is
+# SFY_MIN or newer.
+sfy_version_ok() {
+	on_path sfy || return 0
+	version_ge "$(probe sfy --version 2>/dev/null)" "$SFY_MIN"
 }
 
 # rex_found succeeds when bin/sfy-rex finds a Rex CLI. It uses the copy in
@@ -417,6 +440,7 @@ requirements() {
 	printf '%s|%s|%s|%s\n' "on_path sfy" "sfy is not on PATH" \
 		"download sfy from https://github.com/JacobJNilsson/simple-factory/releases into ~/.local/bin, see docs/new-machine.md" \
 		"brew install jacobjnilsson/tap/sfy"
+	printf '%s|%s|%s|%s\n' "sfy_version_ok" "sfy is older than $SFY_MIN" "sfy restart --update" "brew upgrade sfy"
 	printf '%s|%s|%s|%s\n' "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
 	printf '%s|%s|%s|%s\n' "apparmor_ok" "AppArmor blocks user namespaces and no bwrap profile exists" \
 		"sudo cp $here/apparmor/bwrap /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap" ""

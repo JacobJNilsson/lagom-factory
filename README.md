@@ -61,7 +61,7 @@ lfy creates the factory folder `~/.sfy/factories/lfy-my-factory/`, adds the clon
 
 In an agent session that you opened yourself, run `lfy register`. The session becomes the lead of the factory for its folder. This needs a terminal set with a `whoami` template, which Rex has, and sfy's user hooks from `sfy hooks install`.
 
-A `git pull` in the clone updates the defaults of every lfy factory. Restart a factory to apply them. `sfy restart --update` updates sfy only. lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error.
+A `git pull` in the clone updates the defaults of every lfy factory. Restart a factory to apply them. `sfy restart --update` updates sfy only. lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests the version.
 
 ### The bases file
 
@@ -201,7 +201,7 @@ Each commit of a branch holds one logical change in its final form. Three prompt
 
 ## Notifications
 
-Only the main agent pings the operator. `defaults/config.toml` sets `preferredNotifChannel = "notifications_disabled"` in `[session_settings.worker]` and `[session_settings.reviewer]`, because each wait of a worker or reviewer would otherwise send a desktop notification. sfy writes these keys into the settings file of each session of that kind (sfy 0.1.11 or later). The `lead` table has no notification key, so the main agent keeps its notifications.
+Only the main agent pings the operator. `defaults/config.toml` sets `preferredNotifChannel = "notifications_disabled"` in `[session_settings.worker]` and `[session_settings.reviewer]`, because each wait of a worker or reviewer would otherwise send a desktop notification. sfy writes these keys into the settings file of each session of that kind. The `lead` table has no notification key, so the main agent keeps its notifications.
 
 ## Attribution
 
@@ -273,7 +273,7 @@ With Rex, the commands ask `bin/sfy-rex` where an agent's pane is, so they keep 
 
 The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the cursor on option 1, "Yes". A dialog with the cursor on another option does not count.
 
-`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `sfy-rex panes`, which runs `rex window ls --json` for `tasks` and then for each old agents session, or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. That call is fast from the sfy release that adds `sfy config --env-tokens`. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
+`lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `sfy-rex panes`, which runs `rex window ls --json` for `tasks` and then for each old agents session, or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
 
 ```json
 [{"agent":"worker-t3","folder":"/home/user/src/example-repo"}]
@@ -341,7 +341,7 @@ Running it twice is safe. A skill link that already points at the right folder c
 
 ### Run agents in a low-priority slice
 
-On Linux, `machine/install.sh --slice` makes sfy start every worker, reviewer and Check in the systemd user slice `sfy-agents.slice`. The lead and the sfy process keep their priority. It needs sfy v0.12.0 or newer and systemd 254 or newer. Upgrade sfy first, because an older sfy refuses the `agent_prefix` key.
+On Linux, `machine/install.sh --slice` makes sfy start every worker, reviewer and Check in the systemd user slice `sfy-agents.slice`. The lead and the sfy process keep their priority. It needs systemd 254 or newer.
 
 The script runs these steps last and stops at the first failure:
 
