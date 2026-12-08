@@ -273,7 +273,7 @@ The links and the `bases` files use absolute paths. After a move of the clone, d
 
 ### What it installs
 
-- Eleven Go tools with `go install`: antislop, godebt, gofumpt, goimports, golines, gopls, staticcheck, mermaid-ascii, trim, glow (the renderer for `mdwatch`) and golangci-lint. The `TOOLS` list at the top of the script holds the versions. An upgrade is a one-line change.
+- Eleven Go tools with `go install`: antislop, godebt, gofumpt, goimports, golines, gopls, staticcheck, mermaid-ascii, trim, glow (the renderer for `mdwatch`) and golangci-lint. The `TOOLS` list at the top of the script holds the versions. An upgrade is a one-line change. The Go tools serve Go repos. Without Go repos, run `machine/install.sh --clone-skills --no-tools`. Then `mdwatch` shows `notes.md` with `cat`, because `glow` is one of the tools.
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - On Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - On Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).

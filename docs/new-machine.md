@@ -76,6 +76,8 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
     ./install.sh
     ```
 
+    The Go tools serve Go repos. Without Go repos, run `machine/install.sh --clone-skills --no-tools`. Then `mdwatch` shows `notes.md` with `cat`, because `glow` is one of the tools.
+
     With Rex, run `./install.sh --rex` instead of `./install.sh`.
 
     `./install.sh` links `lfy` into `~/.local/bin`. After the install, restart each running factory so its agents start in the slice. To update lagom later, run `git pull` in the clone, then `lfy restart` in each lagom factory. `sfy restart --update` updates sfy only.
