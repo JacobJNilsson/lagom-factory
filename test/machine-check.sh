@@ -144,45 +144,45 @@ out=$(run) && st=0 || st=$?
 expect "rex in the app bundle exits 0" 0 $st
 has "nothing is missing" "$out"
 
-# With systemctl, the slice row needs the config link, the script and both
-# units loaded. macOS and --no-slice skip the row.
+# With systemctl and --slice, the slice row needs the config link, the script
+# and both units loaded. macOS and a check without --slice skip the row.
 fake id 'echo 4242'
 fake systemctl 'case $4 in
 LoadState) [ "$6" = "${UNLOADED:-}" ] && echo not-found || echo loaded ;;
 DropInPaths) [ -n "${NO_DROPIN:-}" ] || echo "/etc/x.conf $HOME/.config/systemd/user/rex.service.d/50-lagom.conf" ;;
 esac'
-out=$(run) && st=0 || st=$?
+out=$(run --slice) && st=0 || st=$?
 expect "no slice links exits 1" 1 $st
 has "agents do not run in sfy-agents.slice" "$out"
-has "fix: machine/install.sh, and upgrade sfy first" "$out"
-out=$(run --no-slice) && st=0 || st=$?
-expect "--no-slice skips the slice row" 0 $st
-out=$(CHECK_OS=Darwin run) && st=0 || st=$?
+has "fix: machine/install.sh --slice, and upgrade sfy first" "$out"
+out=$(run) && st=0 || st=$?
+expect "no --slice skips the slice row" 0 $st
+out=$(CHECK_OS=Darwin run --slice) && st=0 || st=$?
 lacks "sfy-agents.slice" "$out"
 mkdir -p "$tmp/home/.sfy/config.d" "$tmp/home/.local/bin"
 ln -s "$here/../machine/agents.toml" "$tmp/home/.sfy/config.d/60-lagom-agents.toml"
 ln -s "$here/../bin/sfy-slice" "$tmp/home/.local/bin/sfy-slice"
-out=$(run) && st=0 || st=$?
+out=$(run --slice) && st=0 || st=$?
 expect "slice set up exits 0" 0 $st
-out=$(UNLOADED=sfy-agents.slice run) && st=0 || st=$?
+out=$(UNLOADED=sfy-agents.slice run --slice) && st=0 || st=$?
 expect "unloaded unit exits 1" 1 $st
 has "agents do not run in sfy-agents.slice" "$out"
 
 # The Rex weight row needs the drop-in only when rex.service is loaded.
-# macOS and --no-slice skip the row.
-out=$(NO_DROPIN=1 run) && st=0 || st=$?
+# macOS and a check without --slice skip the row.
+out=$(NO_DROPIN=1 run --slice) && st=0 || st=$?
 expect "rex.service without the drop-in exits 1" 1 $st
 has "rex.service lacks the CPU weight drop-in" "$out"
-has "fix: machine/install.sh" "$out"
-out=$(NO_DROPIN=1 UNLOADED=rex.service run) && st=0 || st=$?
+has "fix: machine/install.sh --slice" "$out"
+out=$(NO_DROPIN=1 UNLOADED=rex.service run --slice) && st=0 || st=$?
 expect "unloaded rex.service passes the Rex row" 0 $st
-out=$(NO_DROPIN=1 run --no-slice) && st=0 || st=$?
-expect "--no-slice skips the Rex row" 0 $st
-out=$(NO_DROPIN=1 CHECK_OS=Darwin run) && st=0 || st=$?
+out=$(NO_DROPIN=1 run) && st=0 || st=$?
+expect "no --slice skips the Rex row" 0 $st
+out=$(NO_DROPIN=1 CHECK_OS=Darwin run --slice) && st=0 || st=$?
 lacks "rex.service" "$out"
 
 rm "$tmp/bin/systemctl"
-out=$(UNLOADED=sfy-agents.slice NO_DROPIN=1 run) && st=0 || st=$?
+out=$(UNLOADED=sfy-agents.slice NO_DROPIN=1 run --slice) && st=0 || st=$?
 expect "no systemctl passes the slice and Rex rows" 0 $st
 
 # macOS needs no bwrap, socat or AppArmor profile.

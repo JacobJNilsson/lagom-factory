@@ -2,7 +2,7 @@
 # Set up a machine for sfy workers and reviewers. Safe to run twice.
 # Usage: machine/install.sh [--check] [--multiplexer rex|tmux] [--no-tools]
 #                           [--no-skills] [--skills-repo DIR] [--clone-skills]
-#                           [--no-slice] [home]
+#                           [--slice] [--no-slice] [home]
 #   --check            install nothing, list what the machine lacks with the
 #                      fix for each item, and exit 1 when anything is missing.
 #                      On macOS it skips the Linux sandbox items.
@@ -16,9 +16,10 @@
 #   --clone-skills     clone agent-workflow into the skills folder when it is
 #                      missing. Without it, the script prints the clone
 #                      command and skips the skills
-#   --no-slice         skip running agents in sfy-agents.slice and the CPU
-#                      weight drop-in for rex.service. With --check, skip
-#                      their rows
+#   --slice            run agents in sfy-agents.slice and add the CPU weight
+#                      drop-in for rex.service. --check lists their rows only
+#                      with this flag
+#   --no-slice         does nothing. It stays so old commands still run
 #   home              home folder to install into, defaults to $HOME
 set -eu
 
@@ -42,7 +43,7 @@ github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.10.1
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
 tools=1
 skills=1
-slice=1
+slice=0
 clone=0
 check=0
 mux=rex
@@ -63,7 +64,8 @@ while [ $# -gt 0 ]; do
 		;;
 	--no-tools) tools=0 ;;
 	--no-skills) skills=0 ;;
-	--no-slice) slice=0 ;;
+	--slice) slice=1 ;;
+	--no-slice) ;;
 	--clone-skills) clone=1 ;;
 	--skills-repo)
 		if [ $# -lt 2 ]; then
@@ -486,8 +488,8 @@ requirements() {
 	printf '%s|%s|%s|%s\n' "gh_workflow" "the gh token lacks the workflow scope" "$fix" "$fix"
 	if [ "$slice" = 1 ]; then
 		printf '%s|%s|%s|%s\n' "slice_ok" "agents do not run in sfy-agents.slice" \
-			"machine/install.sh, and upgrade sfy first if it refuses agent_prefix" ""
-		printf '%s|%s|%s|%s\n' "rex_weight_ok" "rex.service lacks the CPU weight drop-in" "machine/install.sh" ""
+			"machine/install.sh --slice, and upgrade sfy first if it refuses agent_prefix" ""
+		printf '%s|%s|%s|%s\n' "rex_weight_ok" "rex.service lacks the CPU weight drop-in" "machine/install.sh --slice" ""
 	fi
 }
 
