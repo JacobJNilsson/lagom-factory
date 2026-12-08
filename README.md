@@ -10,32 +10,41 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
 - [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust` needs. The pull request flow needs `gh`.
-- [Go](https://go.dev/dl/), to build the helper tools.
+- [Go](https://go.dev/dl/) 1.26 or newer, to build the helper tools.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
 - The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). `machine/install.sh` clones and links them for you.
 
-Steps 1 to 4 below cover all of these. [docs/new-machine.md](docs/new-machine.md) lists each command in full.
+The install steps below cover all of these. [docs/new-machine.md](docs/new-machine.md) lists each command in full.
 
 ### Install steps
 
 Do these steps in order.
 
-1. Install git, `gh`, `jq`, Go, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat` and load the AppArmor profile. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
-2. Install sfy. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
-3. Set a git identity with `git config --global`, then run `gh auth login` and `gh auth refresh -h github.com -s workflow`.
-4. Clone this repo and install the tools and skills. Add `--multiplexer tmux` to the check if you use tmux.
+1. Install git, `gh`, `jq`, Go, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat`. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
+2. Clone lagom-factory. Keep the folder, because the commands that the install links point into it. Run every later command of this list from that folder.
 
    ```sh
-   git clone https://github.com/JacobJNilsson/lagom-factory.git
-   cd lagom-factory
+   git clone https://github.com/JacobJNilsson/lagom-factory.git ~/lagom-factory
+   cd ~/lagom-factory
+   ```
+
+3. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
+4. Install sfy. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
+5. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. Workers push from a sandbox that hides `~/.ssh`, so an SSH key does not work there. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
+6. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `lfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
+7. Install the tools and skills, link `lfy` and the other scripts into `~/.local/bin`, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
+
+   ```sh
    machine/install.sh --clone-skills
+   ./install.sh
    machine/install.sh --check
    ```
 
+   With Rex, run `./install.sh --rex` instead of `./install.sh`. It also links the Rex templates into `~/.sfy/config.d`. Running the script twice changes nothing.
+
    `--check` lists everything that is still missing, each with its fix. Repeat until it prints `ok: nothing is missing`. Add `~/go/bin` and `~/.local/bin` to your `PATH` if the script says so.
-5. Link `lfy` and the other scripts into `~/.local/bin`: run `./install.sh` in the clone. With Rex, run `./install.sh --rex`, which also links the Rex templates into `~/.sfy/config.d`. Running it twice changes nothing.
 
 ### Start your first factory
 
@@ -252,9 +261,7 @@ The main agent skips the plan task for trivial changes (a one-line config change
 
 ## Install
 
-1. Clone this repo: `git clone https://github.com/JacobJNilsson/lagom-factory.git`.
-2. Run `./install.sh`, or `./install.sh --rex` with Rex.
-3. Run `lfy restart` in each lagom factory. To update later, run `git pull` in the clone, then `lfy restart`.
+Follow [Getting started](#getting-started) for the order.
 
 The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex, and `lfy restart` in each lagom factory.
 
@@ -262,9 +269,7 @@ The links and the `bases` files use absolute paths. After a move of the clone, d
 
 ## Set up a machine
 
-For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-machine.md](docs/new-machine.md). Run `machine/install.sh --check` to list what is missing. Add `--multiplexer tmux` if you use tmux and not Rex. On macOS the check skips the Linux sandbox items. The check probes every tool in `TOOLS`.
-
-`machine/install.sh` sets up a machine for sfy workers and reviewers. It installs Go tools and links skills.
+`machine/install.sh` sets up a machine, and [docs/new-machine.md](docs/new-machine.md) and [Getting started](#getting-started) say when to run it.
 
 ### What it installs
 
@@ -274,13 +279,6 @@ For a fresh macOS or Linux machine, follow the ordered checklist in [docs/new-ma
 - On Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
 - A Rex config that turns off Rex's Claude resume rule. See [Keep Rex from resuming Claude](#keep-rex-from-resuming-claude).
 - Rules for sfy agents in `defaults/prompts/worker.d/github.md`, `defaults/prompts/reviewer.d/github.md` and `defaults/prompts/shared/writing.md`. Only a lagom factory reads `defaults/`, so only its agents get them. They forbid comments on PRs and issues, forbid PR state changes outside the pull request flow, and require the technical-writing and unslop skills for all lasting text.
-
-### What it needs first
-
-- Go, on `PATH`.
-- git.
-- `gh`, logged in with `gh auth login`. The pull request flow needs it.
-- Claude Code, logged in.
 
 ### Run it
 
