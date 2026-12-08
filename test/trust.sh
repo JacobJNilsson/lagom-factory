@@ -20,8 +20,10 @@ bad() {
 
 # The fakes print $SCREENS/<agent> for a capture and record every call. rex
 # names the agent with -w, tmux with -t =<agent>:. Each file in $SCREENS is a
-# pane that the listing shows. With LIST_FAIL set, the listing fails the way
-# it does when the Rex session or the tmux server does not exist.
+# pane that the listing shows. A file in $SCREENS/tasks is a pane in the window
+# sfy/<agent> of tasks, which rex names with -b block:<agent>. With LIST_FAIL
+# set, the listing fails the way it does when the Rex session or the tmux
+# server does not exist.
 #
 # rex window ls --json prints the sample in rex-window-ls.json from a real
 # Rex, with the session's label and one window per screen file of that
@@ -30,10 +32,13 @@ bad() {
 cat >"$tmp/bin/rex" <<'STUB'
 #!/bin/sh
 echo "rex $*" >>"$CALLS"
+s= w= b=
+for a; do
+  case $prev in -s) s=$a ;; -w) w=$a ;; -b) b=$a ;; esac
+  prev=$a
+done
 case " $* " in
 *" window ls "*" --json "*)
-  s=
-  while [ $# -gt 0 ]; do [ "$1" = -s ] && s=$2; shift; done
   [ -z "${LIST_FAIL:-}" ] || { echo "Error: session target \"$s\" not found" >&2; exit 3; }
   set --
   for f in "$SCREENS"/*; do
@@ -45,13 +50,24 @@ case " $* " in
     [ "$p" != "$n" ] || p=
     [ "${p:-sfy-}agents" != "$s" ] || set -- "$@" "$n"
   done
+  if [ "$s" = tasks ]; then
+    for f in "$SCREENS"/tasks/*; do
+      [ -f "$f" ] && set -- "$@" "sfy/${f##*/}"
+    done
+  fi
   exec jq --arg s "$s" '.label = $s | .windows += ($ARGS.positional | map({window_id: ("window:" + .), label: .}))' \
     --args "$@" <"$REX_LS"
   ;;
+*" block ls "*)
+  a=${w#sfy/}
+  [ -f "$SCREENS/tasks/$a" ] || { echo "Error: window target \"$w\" not found" >&2; exit 3; }
+  echo "{\"blocks\":[{\"block_id\":\"block:$a\",\"label\":\"$a\"}]}"
+  exit 0
+  ;;
 esac
-w=
-while [ $# -gt 0 ]; do [ "$1" = -w ] && w=$2; shift; done
-cat "$SCREENS/$w" 2>/dev/null || { echo "not found" >&2; exit 1; }
+f=$SCREENS/$w
+[ -z "$b" ] || f=$SCREENS/tasks/${b#block:}
+cat "$f" 2>/dev/null || { echo "not found" >&2; exit 1; }
 STUB
 cat >"$tmp/bin/tmux" <<'STUB'
 #!/bin/sh
@@ -132,7 +148,9 @@ detect_case "trailing blank lines do not hide the dialog" "$tmp/blank-tail.txt" 
 
 # --- pending and accept
 
-sfy_home=$tmp/factory
+# The default factory has no prefix, so its old windows carry the plain agent
+# names that lagom-trust passes. Its windows in tasks are sfy/<agent>.
+sfy_home=$tmp/home/.sfy
 mkdir -p "$sfy_home/sessions/worker-t1" "$sfy_home/sessions/review-t2-1" \
   "$sfy_home/sessions/worker-t3" "$sfy_home/sessions/main"
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
@@ -141,10 +159,20 @@ cp "$screens/prompt.txt" "$tmp/screen/worker-t3"
 # The main agent's pane shows a dialog too. pending and accept leave it alone.
 cp "$screens/dialog.txt" "$tmp/screen/main"
 
-cap() { echo "rex --autostart=false capture -s sfy-agents -w $1 --unwrap --trim"; }
+# Each call to sfy-rex target looks for the agent's window in tasks first.
+look() { echo "rex --autostart=false block ls -s tasks -w sfy/$1 --json"; }
+cap() {
+  look "$1"
+  echo "rex --autostart=false capture -s sfy-agents -w $1 --unwrap --trim"
+}
+enter() {
+  look "$1"
+  echo "rex --autostart=false send-key -s sfy-agents -w $1 enter"
+}
 # pending lists the windows once, then captures each agent that has one. The
 # main window is listed but never captured.
-list_call="rex --autostart=false window ls -s sfy-agents --json"
+list_call="rex --autostart=false window ls -s tasks --json
+rex --autostart=false window ls -s sfy-agents --json"
 all_caps="$list_call
 $(cap review-t2-1)
 $(cap worker-t1)
@@ -186,7 +214,7 @@ unset LIST_FAIL
 cp "$screens/prompt.txt" "$tmp/screen/review-t2-1"
 
 run "accept sends one enter" 0 "$(cap worker-t1)
-rex --autostart=false send-key -s sfy-agents -w worker-t1 enter" accept worker-t1 /home/user/src/example-repo
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
 run "accept refused when the folder differs" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/other-repo
 cp "$screens/prompt.txt" "$tmp/screen/worker-t1"
 run "accept refused when the dialog is gone" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/example-repo
@@ -201,7 +229,9 @@ run "accept needs two arguments" 64 "" accept worker-t1
 # A state folder prefix picks the Rex session the way bin/sfy-rex does.
 mkdir "$sfy_home/sessions/work-worker-t5"
 cp "$screens/dialog.txt" "$tmp/screen/work-worker-t5"
-run "accept finds a prefixed window in <prefix>agents" 0 "rex --autostart=false capture -s work-agents -w work-worker-t5 --unwrap --trim
+run "accept finds a prefixed window in <prefix>agents" 0 "$(look work-worker-t5)
+rex --autostart=false capture -s work-agents -w work-worker-t5 --unwrap --trim
+$(look work-worker-t5)
 rex --autostart=false send-key -s work-agents -w work-worker-t5 enter" accept work-worker-t5 /home/user/src/example-repo
 rm -r "$sfy_home/sessions/work-worker-t5"
 
@@ -221,19 +251,39 @@ rm "$SFY_CONFIG_OUT"
 # A config.toml in the factory folder no longer decides. sfy config does.
 printf 'multiplexer = "tmux"\n' >"$sfy_home/config.toml"
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
-run "rex stays the default without a multiplexer line" 0 "rex --autostart=false capture -s sfy-agents -w worker-t1 --unwrap --trim
-rex --autostart=false send-key -s sfy-agents -w worker-t1 enter" accept worker-t1 /home/user/src/example-repo
+run "rex stays the default without a multiplexer line" 0 "$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
 rm "$sfy_home/config.toml"
 
 # lagom-trust reaches each agent's pane with the flags that sfy-rex target
 # prints, so it keeps no rule of its own.
 for n in worker-t1 review-t2-1 work-worker-t3 a-b-review-t4-2; do
-  flags=$(PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target "$n")
+  flags=$(CALLS=/dev/null SCREENS="$tmp/screen" SFY_HOME="$sfy_home" HOME="$tmp/home" \
+    PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target "$n")
   mkdir -p "$sfy_home/sessions/$n"
   cp "$screens/dialog.txt" "$tmp/screen/$n"
-  run "accept $n uses the flags of sfy-rex target ($flags)" 0 "rex --autostart=false capture $flags --unwrap --trim
+  run "accept $n uses the flags of sfy-rex target ($flags)" 0 "$(look "$n")
+rex --autostart=false capture $flags --unwrap --trim
+$(look "$n")
 rex --autostart=false send-key $flags enter" accept "$n" /home/user/src/example-repo
 done
+
+# A worker in the shared session tasks is found by its window sfy/<agent> and
+# reached by its block id, both by pending and by accept.
+rm -r "$sfy_home/sessions/work-worker-t3" "$sfy_home/sessions/a-b-review-t4-2" "$sfy_home/sessions/review-t2-1"
+mkdir "$tmp/screen/tasks" "$sfy_home/sessions/worker-t7"
+cp "$screens/dialog.txt" "$tmp/screen/tasks/worker-t7"
+run "pending finds a worker in tasks" 0 "$list_call
+$(cap worker-t1)
+$(cap worker-t3)
+$(look worker-t7)
+rex --autostart=false capture -s tasks -b block:worker-t7 --unwrap --trim" pending --json
+expect_out "pending JSON with a worker in tasks" '[{"agent":"worker-t1","folder":"/home/user/src/example-repo"},{"agent":"worker-t7","folder":"/home/user/src/example-repo"}]'
+run "accept reaches a worker in tasks by its block" 0 "$(look worker-t7)
+rex --autostart=false capture -s tasks -b block:worker-t7 --unwrap --trim
+$(look worker-t7)
+rex --autostart=false send-key -s tasks -b block:worker-t7 enter" accept worker-t7 /home/user/src/example-repo
+rm -r "$tmp/screen/tasks" "$sfy_home/sessions/worker-t7"
 
 # --- sync and add
 

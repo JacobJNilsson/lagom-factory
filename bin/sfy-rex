@@ -16,7 +16,7 @@
 #
 # target and panes serve lagom-trust, so that only this script knows where a
 # pane lives. target prints the rex flags that select NAME's pane. panes
-# prints each worker or reviewer NAME that has a window.
+# prints each task NAME that has a window, in tasks or in its old session.
 #
 # which prints the path of the Rex CLI that the other subcommands use, or exits
 # 127 when there is none.
@@ -31,13 +31,14 @@
 # whoami prints the lead's pane address (block:<uuid>) when Rex sets
 # $REX_BLOCK, else its session address (session:<uuid>), else nothing.
 #
-# NAME is lead, sfy, a name ending in -lead or -sfy, or a lead address
-# (block:<uuid> or session:<uuid>). The old names main and -main still count as
-# the lead. Any other NAME is a worker or reviewer window. Its rex session is
-# <prefix>agents, where <prefix> is everything before worker- or review- in
-# NAME (work-worker-t3 gives work-agents). A NAME without a prefix uses
-# sfy-agents. Each state folder so gets its own agents session and its own
-# start lock.
+# NAME is an agent name with or without the factory's prefix, or a lead
+# address (block:<uuid> or session:<uuid>). The agent lead (or main) and the
+# agent sfy keep their own sessions, <prefix>lead and <prefix>sfy. Any other
+# agent is a task. A task opens in the session tasks, which every factory
+# shares, in the window <factory>/<agent>. Each subcommand looks there first,
+# then in the task's old window in <prefix>agents, where workers that started
+# earlier stay until they end. Without $SFY_HOME the factory is unknown, and
+# every subcommand keeps the old rules.
 
 mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
@@ -50,41 +51,96 @@ find_rex() {
 	fi
 }
 
-# parse NAME sets $kind to what NAME names: lead (lead, main, *-lead, *-main),
-# serve (the sfy process: sfy, *-sfy), block (block:<uuid>), session
-# (session:<uuid>), or task (any other name, a worker or reviewer window).
+# read_home sets $factory and $prefix from $SFY_HOME, as sfy's config.Prefix
+# does: the folder's base name without a leading dot, in lower case, with each
+# character outside a-z, 0-9 and - replaced by -. The prefix is the factory and
+# a -, or empty for $HOME/.sfy. Both stay empty without $SFY_HOME.
+read_home() {
+	factory='' prefix=''
+	home=${SFY_HOME:-}
+	[ -n "$home" ] || return 0
+	home=${home%/}
+	base=${home##*/}
+	factory=$(printf '%s' "${base#.}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')
+	[ "$home" = "$HOME/.sfy" ] || prefix=$factory-
+}
+
+# parse NAME sets $agent to NAME without the factory's prefix, and $kind to
+# what NAME names: lead, serve (the sfy process), block (block:<uuid>),
+# session (session:<uuid>), or task (any other agent). Without $SFY_HOME it
+# keeps the old rules: lead is lead, main, *-lead or *-main, and serve is sfy
+# or *-sfy.
 parse() {
+	agent=${1#"$prefix"}
 	case $1 in
-	lead | main | *-lead | *-main) kind=lead ;;
-	sfy | *-sfy) kind=serve ;;
 	block:*) kind=block ;;
 	session:*) kind=session ;;
-	*) kind=task ;;
-	esac
-}
-
-# agents_session NAME sets $session to the rex session of a worker window. The
-# prefix is everything before worker- or review-.
-agents_session() {
-	prefix=${1%%worker-*}
-	[ "$prefix" != "$1" ] || prefix=${1%%review-*}
-	[ "$prefix" != "$1" ] || prefix=
-	session=${prefix:-sfy-}agents
-}
-
-# locate NAME sets $kind as parse does, and $scope_args to the rex flags that
-# select the lead's pane, the lead's or the sfy process's session, or the
-# worker window. The flags hold no spaces or quotes, so callers split them.
-locate() {
-	parse "$1"
-	case $kind in
-	block) scope_args="-b $1" ;;
-	lead | serve | session) scope_args="-s $1" ;;
-	task)
-		agents_session "$1"
-		scope_args="-s $session -w $1"
+	*)
+		kind=task
+		case $agent in
+		lead | main) kind=lead ;;
+		sfy) kind=serve ;;
+		esac
+		[ -z "$factory" ] || return 0
+		case $agent in
+		*-lead | *-main) kind=lead ;;
+		*-sfy) kind=serve ;;
+		esac
 		;;
 	esac
+}
+
+# agents_session NAME sets $session to the old agents session of a worker
+# window. The old start placed the window there, so the rule stays as it was:
+# the prefix is everything before the first worker- or review- in NAME, and a
+# NAME without one uses sfy-agents.
+agents_session() {
+	p=${1%%worker-*}
+	[ "$p" != "$1" ] || p=${1%%review-*}
+	[ "$p" != "$1" ] || p=
+	session=${p:-sfy-}agents
+}
+
+# locate NAME sets $kind and $agent as parse does, and $scope_args to the rex
+# flags that select NAME's pane. A task's window in tasks gives -b with the
+# pane's block id, and sets $where to new. Otherwise $where is old and the
+# flags name the old session and window. The flags hold no spaces or quotes,
+# so callers split them. locate returns 1 when NAME's old session is a shared
+# session, and 2 when find_block cannot pick a pane. Without $SFY_HOME it
+# calls no rex and always returns 0, as the old rules did.
+locate() {
+	parse "$1"
+	where=old
+	case $kind in
+	block) scope_args="-b $1" && return 0 ;;
+	session) scope_args="-s $1" && return 0 ;;
+	esac
+	if [ "$kind" = task ] && [ -n "$factory" ]; then
+		id=$(find_block tasks "$factory/$agent" "$agent")
+		rc=$?
+		[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
+		[ $rc -eq 1 ] || return 2
+	fi
+	if [ "$kind" = task ]; then
+		agents_session "$prefix$agent"
+		scope_args="-s $session -w $prefix$agent"
+	else
+		session=$prefix$agent
+		scope_args="-s $session"
+	fi
+	# The default factory's old sfy session has the name of a shared session.
+	# Acting on it would reach another factory's pane.
+	[ -n "$factory" ] || return 0
+	case $session in leads | tasks | sfy) return 1 ;; esac
+}
+
+# must_locate NAME runs locate. When NAME has no pane, it prints a message and
+# exits 1. When locate cannot pick a pane, it exits 2.
+must_locate() {
+	locate "$1"
+	rc=$?
+	[ $rc -ne 1 ] || echo "sfy-rex: $1 not found" >&2
+	[ $rc -eq 0 ] || exit $rc
 }
 
 # find_block SESSION WINDOW LABEL prints the id of the block labelled LABEL in
@@ -139,9 +195,37 @@ start() {
 		exec "$rex" new "$name" -c "$dir" --keep-open -- "$@"
 		;;
 	esac
+	[ -z "$factory" ] || open_window tasks "$factory/$agent" "$agent" "$dir" "$@"
 	agents_session "$name"
 	ensure_session "$session" "$dir"
 	exec "$rex" window new -s "$session" "$name" -c "$dir" --keep-open --focus=false -- "$@"
+}
+
+# open_window SESSION WINDOW LABEL DIR COMMAND... runs COMMAND in a new window
+# and labels its pane, so that find_block picks that pane in a split window.
+# It exits 1 when WINDOW already runs a live child. It first closes a WINDOW
+# whose child ended, because two windows with one name would make -w ambiguous.
+# A failed label only gives a warning: find_block still picks the pane of a
+# window that holds one.
+open_window() {
+	s=$1 w=$2 label=$3 dir=$4
+	shift 4
+	ensure_session "$s" "$dir"
+	id=$(find_block "$s" "$w" "$label")
+	rc=$?
+	[ $rc -le 1 ] || exit 2
+	if [ $rc -eq 0 ]; then
+		process_state -b "$id"
+		rc=$?
+		[ $rc -ne 0 ] || { echo "sfy-rex start: $w already runs" >&2 && exit 1; }
+		[ $rc -eq 1 ] && "$rex" --autostart=false window close -s "$s" "$w" || exit 2
+	fi
+	"$rex" window new -s "$s" "$w" -c "$dir" --keep-open --focus=false -- "$@" || exit
+	if ! id=$(find_block "$s" "$w" "$label") ||
+		! "$rex" block rename -s "$s" "$id" "$label"; then
+		echo "sfy-rex start: cannot label the pane of $w" >&2
+	fi
+	exit 0
 }
 
 # ensure_session SESSION DIR creates SESSION when it is missing. Its one window,
@@ -172,35 +256,43 @@ ensure_session() {
 }
 
 send() {
-	locate "$1"
+	must_locate "$1"
 	# shellcheck disable=SC2086
 	"$rex" send $scope_args -- "$2" && "$rex" send-key $scope_args enter
 }
 
 escape() {
-	locate "$1"
+	must_locate "$1"
 	# shellcheck disable=SC2086
 	exec "$rex" --autostart=false send-key $scope_args escape
 }
 
 alive() {
-	locate "$1"
+	locate "$1" || exit
 	# shellcheck disable=SC2086
-	out=$("$rex" --autostart=false block call $scope_args process 2>&1)
+	process_state $scope_args
+	exit
+}
+
+# process_state SCOPE... returns 0 when the pane that the rex flags SCOPE
+# select runs a live child. It returns 1 when the pane is missing or its child
+# ended, and 2 with a message when the reply says neither.
+process_state() {
+	out=$("$rex" --autostart=false block call "$@" process 2>&1)
 	rc=$?
-	case $out in *"not found"*) exit 1 ;; esac
+	case $out in *"not found"*) return 1 ;; esac
 	if [ $rc -ne 0 ]; then
 		printf '%s\n' "$out" >&2
-		exit 2
+		return 2
 	fi
 	# A live reply also holds "last_exit":null, so test for a live child
 	# first. A dead window kept open by --keep-open has a last_exit object and
 	# no child.
 	case $out in
-	*'"child":{'* | *'"child": {'*) exit 0 ;;
-	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) exit 1 ;;
+	*'"child":{'* | *'"child": {'*) return 0 ;;
+	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) return 1 ;;
 	esac
-	exit 2
+	return 2
 }
 
 # lone_session SESSION succeeds when the session holds exactly one pane. When
@@ -216,9 +308,14 @@ lone_session() {
 # operator's own session, so rex kill would close the operator's windows too.
 # An old session address gets rex kill only when the session holds the lead's
 # pane alone. The names that sfy gives its own sessions hold only the lead or
-# the sfy process, so they need no check.
+# the sfy process, so they need no check. A task's window in tasks closes
+# together with its old window, which a task that ran before the shared
+# session may have left open. stop never kills a shared session.
 stop() {
-	parse "$1"
+	locate "$1"
+	rc=$?
+	[ $rc -ne 1 ] || echo "sfy-rex stop: $session is a shared session, so stop leaves it running" >&2
+	[ $rc -eq 0 ] || exit $rc
 	case $kind in
 	block) exec "$rex" --autostart=false block close "$1" ;;
 	session)
@@ -228,35 +325,50 @@ stop() {
 		fi
 		exec "$rex" --autostart=false kill "$1"
 		;;
-	lead | serve) exec "$rex" --autostart=false kill "$1" ;;
+	lead | serve) exec "$rex" --autostart=false kill "$session" ;;
 	esac
-	agents_session "$1"
-	exec "$rex" --autostart=false window close -s "$session" "$1"
+	old=$prefix$agent
+	if [ "$where" = new ]; then
+		"$rex" --autostart=false window close -s tasks "$factory/$agent" || exit
+		agents_session "$old"
+		"$rex" --autostart=false window close -s "$session" "$old" 2>/dev/null
+		exit 0
+	fi
+	exec "$rex" --autostart=false window close -s "$session" "$old"
 }
 
+# target prints the rex flags that select NAME's pane, for lagom-trust. rex
+# capture needs the session next to a block id, so a pane in tasks gets
+# -s tasks too.
 target() {
-	locate "$1"
+	must_locate "$1"
+	[ "$where" = old ] || scope_args="-s tasks $scope_args"
 	printf '%s\n' "$scope_args"
 }
 
-# panes lists each agents session once, so a thousand names cost a few rex
+# panes prints each NAME that has a window, in tasks or in its old agents
+# session. It lists each session once, so a thousand names cost a few rex
 # calls. A failed listing counts as no window, because a missing session or
-# server holds none. A NAME that is no worker or reviewer is left out.
+# server holds none. A NAME that is no task is left out of the old sessions.
 panes() {
 	nl='
 '
 	listed=$nl
+	if [ -n "$factory" ] && out=$("$rex" --autostart=false window ls -s tasks --json 2>/dev/null); then
+		listed=$listed$(printf '%s\n' "$out" | window_labels)$nl
+	fi
 	for s in $(for n in "$@"; do
 		parse "$n"
 		[ "$kind" = task ] || continue
-		agents_session "$n"
+		agents_session "$prefix$agent"
 		printf '%s\n' "$session"
 	done | sort -u); do
 		out=$("$rex" --autostart=false window ls -s "$s" --json 2>/dev/null) || continue
 		listed=$listed$(printf '%s\n' "$out" | window_labels)$nl
 	done
 	for n in "$@"; do
-		case $listed in *"$nl$n$nl"*) printf '%s\n' "$n" ;; esac
+		parse "$n"
+		case $listed in *"$nl$factory/$agent$nl"* | *"$nl$prefix$agent$nl"*) printf '%s\n' "$n" ;; esac
 	done
 }
 
@@ -326,6 +438,7 @@ usage() {
 	exit 64
 }
 
+read_home
 # With SFY_REX_SOURCE set, a test sources this file to call its functions.
 [ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
@@ -353,7 +466,7 @@ send)
 escape)
 	[ $# -eq 1 ] || usage
 	parse "$1"
-	case $kind in serve | session)
+	case $kind:$1 in serve:* | session:* | *:sfy | *:*-sfy)
 		echo "sfy-rex escape: $1 is the sfy process or a session address, so escape refuses it" >&2
 		exit 64
 		;;
