@@ -8,7 +8,7 @@
 #                      On macOS it skips the Linux sandbox items.
 #   --multiplexer NAME with --check, test for this terminal tool: rex (the
 #                      default) or tmux
-#   --no-tools         skip the helper tools
+#   --no-tools         does nothing. It stays so old commands still run
 #   --no-skills        skip linking the skills
 #   --skills-repo DIR  agent-workflow checkout to link skills from. The env
 #                      var SKILLS_REPO sets it too. The default is
@@ -23,14 +23,7 @@
 #   home              home folder to install into, defaults to $HOME
 set -eu
 
-# One helper tool per line, as module@version. Change a version here to upgrade.
-# lfy installs no language tools.
-TOOLS="
-github.com/charmbracelet/glow/v2@v2.1.1
-"
-
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
-tools=1
 skills=1
 slice=0
 clone=0
@@ -51,7 +44,7 @@ while [ $# -gt 0 ]; do
 		esac
 		shift
 		;;
-	--no-tools) tools=0 ;;
+	--no-tools) ;;
 	--no-skills) skills=0 ;;
 	--slice) slice=1 ;;
 	--no-slice) ;;
@@ -119,50 +112,15 @@ probe() (
 	"$@"
 )
 
-# tool_bin MODULE@VERSION prints the binary name that go install gives: the
-# last path element, or the one before it when the last is a major version.
-tool_bin() {
-	mod=${1%@*}
-	name=${mod##*/}
-	case $name in
-	v[0-9]*)
-		case ${name#v} in
-		*[!0-9]*) ;;
-		*)
-			mod=${mod%/*}
-			name=${mod##*/}
-			;;
-		esac
-		;;
-	esac
-	printf '%s\n' "$name"
-}
-
-# go_bin_dir prints the folder that go install writes to for the home. It
-# fails when go is missing.
-go_bin_dir() {
-	dir=$(probe go env GOBIN) || return 1
-	if [ -z "$dir" ]; then
-		dir=$(probe go env GOPATH) || return 1
-		dir=$dir/bin
+# tool_notes prints one note for each optional tool that the probe PATH lacks.
+# It never sets missing, so a machine without the tool still passes the check.
+tool_notes() {
+	on_path glow && return 0
+	if [ "$os" = Darwin ]; then
+		echo "note: glow is not on PATH, so mdwatch shows files with cat. Install it with brew install glow"
+	else
+		echo "note: glow is not on PATH, so mdwatch shows files with cat. Get it from https://github.com/charmbracelet/glow/releases"
 	fi
-	printf '%s\n' "$dir"
-}
-
-install_tools() {
-	if ! command -v go >/dev/null 2>&1; then
-		echo "error: go is not installed" >&2
-		exit 1
-	fi
-	for tool in $TOOLS; do
-		echo "go install $tool"
-		HOME="$home" go install "$tool"
-	done
-	gobin=$(go_bin_dir)
-	case ":$PATH:" in
-	*":$gobin:"*) ;;
-	*) echo "note: add $gobin to the PATH of your login shell. sfy v0.15.0 or newer passes it to the agents." ;;
-	esac
 }
 
 install_skills() {
@@ -437,7 +395,7 @@ rex_resume_off() {
 #   probe|message|linux fix|darwin fix
 # An empty fix means that OS does not need the row. No field may contain "|".
 # The probe field is a function name and at most one argument without spaces.
-# It reads $home, $here, $gobin and $mux.
+# It reads $home, $here and $mux.
 requirements() {
 	apt_sandbox="sudo apt install bubblewrap socat"
 	printf '%s|%s|%s|%s\n' "on_path bwrap" "bwrap is not on PATH" "$apt_sandbox" ""
@@ -454,19 +412,12 @@ requirements() {
 	printf '%s|%s|%s|%s\n' "on_path claude" "claude is not on PATH" \
 		"install Claude Code, then: sudo ln -s $home/.local/bin/claude /usr/local/bin/claude" \
 		"install Claude Code, then put $home/.local/bin on PATH"
-	printf '%s|%s|%s|%s\n' "on_path go" "go is not on PATH" \
-		"install Go to /usr/local/go and add /usr/local/go/bin to PATH" "brew install go"
 	printf '%s|%s|%s|%s\n' "on_path git" "git is not on PATH" "sudo apt install git" "brew install git"
 	printf '%s|%s|%s|%s\n' "on_path gh" "gh is not on PATH" "sudo apt install gh" "brew install gh"
 	printf '%s|%s|%s|%s\n' "on_path sfy" "sfy is not on PATH" \
 		"download sfy from https://github.com/JacobJNilsson/simple-factory/releases into ~/.local/bin, see docs/new-machine.md" \
 		"brew install jacobjnilsson/tap/sfy"
 	printf '%s|%s|%s|%s\n' "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
-	for tool in $TOOLS; do
-		bin=$(tool_bin "$tool")
-		fix="machine/install.sh (go install $tool into $gobin), and put $gobin on PATH"
-		printf '%s|%s|%s|%s\n' "on_path $bin" "$bin is not on PATH" "$fix" "$fix"
-	done
 	printf '%s|%s|%s|%s\n' "apparmor_ok" "AppArmor blocks user namespaces and no bwrap profile exists" \
 		"sudo cp $here/apparmor/bwrap /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap" ""
 	printf '%s|%s|%s|%s\n' "bwrap_ok" "the bwrap probe failed" \
@@ -496,7 +447,6 @@ run_check() {
 		missing=1
 	}
 	os=$(machine_os)
-	gobin=$(go_bin_dir 2>/dev/null) || gobin=$home/go/bin
 	# The loop reads a here-document and not a pipe, so it keeps $missing.
 	while IFS='|' read -r probe_cmd message linux_fix darwin_fix; do
 		if [ "$os" = Darwin ]; then
@@ -509,6 +459,7 @@ run_check() {
 	done <<EOF
 $(requirements)
 EOF
+	tool_notes
 	if [ "$missing" = 0 ]; then
 		echo "ok: nothing is missing"
 	fi
@@ -517,9 +468,6 @@ EOF
 
 if [ "$check" = 1 ]; then
 	run_check
-fi
-if [ "$tools" = 1 ]; then
-	install_tools
 fi
 if [ "$skills" = 1 ]; then
 	install_skills

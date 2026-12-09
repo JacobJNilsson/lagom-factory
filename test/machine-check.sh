@@ -15,31 +15,14 @@ expect() {
 has() { case $2 in *"$1"*) echo "ok   output has: $1";; *) echo "FAIL output lacks: $1"; fail=1;; esac; }
 lacks() { case $2 in *"$1"*) echo "FAIL output has: $1"; fail=1;; *) echo "ok   output lacks: $1";; esac; }
 
-# The TOOLS entries come from the script. The binary names are the expected
-# derivation, written out by hand.
-tools=$(sed -n '/^TOOLS="$/,/^"$/p' "$here/../machine/install.sh" | sed '1d;$d')
-tool_bins="glow"
 rex_bundle="$tmp/home/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
 # Nothing installed: everything is reported.
 out=$(run) && st=0 || st=$?
 expect "empty machine exits 1" 1 $st
-for w in "sudo apt install bubblewrap socat" "claude" "glow" "global git identity"; do has "$w" "$out"; done
+for w in "sudo apt install bubblewrap socat" "claude" "global git identity"; do has "$w" "$out"; done
 lacks "brew" "$out"
-
-# Every TOOLS entry has a probe and appears in the tool fix.
-for t in $tools; do has "go install $t into" "$out"; done
-got=$(printf '%s\n' "$out" | sed -n 's/^MISSING: \(.*\) is not on PATH$/\1/p' | grep -Fx -e glow | sort | tr '\n' ' ')
-want=$(printf '%s\n' $tool_bins | sort | tr '\n' ' ')
-if [ "$got" = "$want" ]; then echo "ok   tool binary names"; else echo "FAIL tool binary names: $got, want $want"; fail=1; fi
-
-# The tool fix names the folder that go install writes to.
-has "into $tmp/home/go/bin)" "$out"
-fake go 'case "$*" in "env GOBIN") echo "$GOBIN_ANSWER";; "env GOPATH") echo "'"$tmp"'/gopath";; esac'
-out=$(run) && st=0 || st=$?
-has "into $tmp/gopath/bin)" "$out"
-out=$(GOBIN_ANSWER=/custom/gobin run) && st=0 || st=$?
-has "into /custom/gobin)" "$out"
+has "note: glow is not on PATH, so mdwatch shows files with cat. Get it from https://github.com/charmbracelet/glow/releases" "$out"
 
 # macOS: no apt, no sudo ln, no Linux sandbox items.
 out=$(CHECK_OS=Darwin run) && st=0 || st=$?
@@ -52,10 +35,11 @@ lacks "AppArmor" "$out"
 has "brew install git" "$out"
 has "brew install gh" "$out"
 has "install the Rex app" "$out"
+has "Install it with brew install glow" "$out"
 
 # Everything present and healthy. gh sees the workflow scope only in the
-# checked home.
-for t in bwrap socat rex claude sfy jq $tool_bins; do fake $t; done
+# checked home. glow is optional, so it stays absent for now.
+for t in bwrap socat rex claude sfy jq; do fake $t; done
 # The fake rex logs its arguments. By default it accepts every config file
 # and lists the Claude resume rule as removed. OLD_REX makes it reject every
 # file, like a Rex without resume rules. REX_OUT replaces its output.
@@ -69,8 +53,16 @@ printf 'profile\n' > "$tmp/aa/bwrap"
 out=$(run) && st=0 || st=$?
 expect "healthy machine exits 0" 0 $st
 has "nothing is missing" "$out"
+has "note: glow is not on PATH" "$out"
 has "rex config check $(dirname "$here")/machine/rex/lagom.lua" "$(cat "$tmp/calls")"
 has "rex config check $tmp/home/.config/rex/init.lua" "$(cat "$tmp/calls")"
+
+# A machine with glow has no glow note.
+fake glow
+out=$(run) && st=0 || st=$?
+expect "healthy machine with glow exits 0" 0 $st
+lacks "glow" "$out"
+rm "$tmp/bin/glow"
 
 # A machine without sfy or jq is not ready.
 for t in sfy jq; do
@@ -191,7 +183,4 @@ out=$(run --multiplexer tmux) && st=0 || st=$?
 expect "linux without bwrap exits 1" 1 $st
 out=$(CHECK_OS=Darwin run --multiplexer tmux) && st=0 || st=$?
 expect "macOS without bwrap exits 0" 0 $st
-rm "$tmp/bin/go"
-out=$(CHECK_OS=Darwin run --multiplexer tmux) && st=0 || st=$?
-has "brew install go" "$out"
 exit $fail
