@@ -1,6 +1,6 @@
 # How Claude Code trusts a factory's folders
 
-Claude Code asks "Do you trust the files in this folder?" before it runs in a folder it has not seen. A worker or reviewer that hits this dialog waits until someone accepts it. This page explains how Claude Code decides that a folder is trusted, which folder the dialog names in a factory, and why `bin/lagom-trust` marks the folders it does.
+Claude Code asks "Do you trust the files in this folder?" before it runs in a folder it has not seen. sfy marks a folder as trusted before each worker and reviewer starts, so an agent meets this dialog only when that write fails. It then waits until someone accepts it. This page explains how Claude Code decides that a folder is trusted, which folders sfy trusts in a factory, and which folders `bin/lagom-trust` marks.
 
 ## Where Claude Code records trust
 
@@ -28,13 +28,17 @@ The key is not always the folder that Claude Code starts in.
 
 A trusted parent folder does not cover a git repo inside it. Trust of `/home/user/src` does not help a session in `/home/user/src/example-repo` when that folder is a git repo.
 
-## Which folder prompts in a factory
+## Which folder sfy trusts in a factory
 
-sfy starts each worker and each reviewer with its working folder at `<sfy_home>/work/<id>`. For a task with a repo, that folder is a git worktree. Its common git folder is the `.git` folder of the operator's source repo, so Claude Code looks up the source repo's root. The dialog therefore appears once for each new source repo, the first time any task uses it. Each later worktree of that repo is covered.
+Before it starts a worker or a reviewer, sfy writes the key that Claude Code writes when you accept the dialog.
 
-For a repo without a local source, sfy keeps a clone at `<sfy_home>/repos/<name>-<hash>`. These clones also appear as keys in `.claude.json`, so each clone prompts once too.
+- For a task with a repo, sfy trusts the repo folder of the task. The agent works in a git worktree at `<sfy_home>/work/<id>`, and the key of a worktree is the main checkout. So the mark covers every worktree of the repo.
+- For a repo that a task names by URL, the repo folder is sfy's clone at `<sfy_home>/repos/<name>-<hash>`.
+- For a task with no repo, such as a plan task, sfy trusts the session's own folder.
 
-A task without a repo, such as a plan task, runs in a plain folder under `<sfy_home>/work`. That folder is no git repo, so trust of `<sfy_home>/work` covers it.
+The mark can fail, for example when a worktree's git links do not match. sfy then starts the agent anyway, and the agent may show the dialog. sfy logs each failure in `sfy.log` and sends the lead a note for the first one of each sfy process.
+
+sfy does not mark the working folder of the lead. You accept that dialog yourself.
 
 ## What lagom-trust marks
 
@@ -73,8 +77,8 @@ Claude Code itself writes `.claude.json` often, so a running session can write t
 
 A gap remains between the checksum check and the rename. If Claude Code writes the config in that gap, one of the two writes is lost. A lost trust mark brings back the dialog, which is the state before `lagom-trust` ran. A lost Claude Code write loses one update, such as a startup count. The gap lasts one `cksum` call and one `mv` call. When nothing marks a new folder, `sync` and `add` do not write the file at all.
 
-Trust is a security choice. A trusted folder can run hooks, MCP servers and settings from its `.claude` folder without a question. Run `sync` only for repos whose content you trust.
+Trust is a security choice. A trusted folder can run hooks, MCP servers and settings from its `.claude` folder without a question. sfy trusts the repo of each task, so give a factory only repos whose content you trust. The same holds for `sync` and `add`.
 
 ## What was tested
 
-The docs facts above come from the Claude Code docs. The factory facts come from a check of a running factory outside the worker sandbox. The worker that wrote this page could not run a live dialog test, because its sandbox blocks the sockets that tmux and Rex need. The trust dialog screens in `test/fixtures/trust` are written by hand from the wording that Claude Code shows. Replace them with real captures when one is at hand.
+The docs facts above come from the Claude Code docs. The facts about sfy's own mark come from the spec and the source of [simple-factory](https://github.com/JacobJNilsson/simple-factory). The other factory facts come from a check of a running factory outside the worker sandbox. The worker that wrote this page could not run a live dialog test, because its sandbox blocks the sockets that tmux and Rex need. The trust dialog screens in `test/fixtures/trust` are written by hand from the wording that Claude Code shows. Replace them with real captures when one is at hand.
