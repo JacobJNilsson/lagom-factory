@@ -12,7 +12,7 @@
 #   sfy-rex panes NAME...
 #   sfy-rex whoami
 #   sfy-rex which
-#   sfy-rex show-main [HOME]
+#   sfy-rex show-main [HOME [NAME]]
 #
 # target and panes serve lagom-trust, so that only this script knows where a
 # pane lives. target prints the rex flags that select NAME's pane. panes
@@ -421,12 +421,20 @@ window_labels() {
 show_main() {
 	mdwatch="$HOME/.local/bin/mdwatch"
 	home=${1:-}
+	name=${2:-}
 	[ -n "$home" ] || home=${SFY_HOME:-}
 	if [ -z "$home" ]; then
 		echo "sfy-rex show-main: no state folder; pass {home} or set SFY_HOME" >&2
 		exit 1
 	fi
-	if [ -n "${REX_BLOCK:-}" ]; then
+	# A lead in its own window of leads gets its panes there. The label check
+	# covers that window only, so another lead's panes never hide this one's.
+	# A lead that runs in place keeps the old path below.
+	scope=
+	if [ -n "$name" ] && locate "$name" && [ "$where" = new ] && [ "$kind" = lead ]; then
+		a1=-b a2=$id
+		scope="-s $session -w $window"
+	elif [ -n "${REX_BLOCK:-}" ]; then
 		a1=-b a2=$REX_BLOCK
 	elif [ -n "${REX_SESSION:-}" ]; then
 		a1=-s a2=$REX_SESSION
@@ -435,7 +443,10 @@ show_main() {
 	fi
 	# block ls has no -b flag, so the listing scopes to the session. Without
 	# a session it lists with the default scope.
-	if [ -n "${REX_SESSION:-}" ]; then
+	if [ -n "$scope" ]; then
+		# shellcheck disable=SC2086
+		labels=$("$rex" --autostart=false block ls $scope --json) || exit 1
+	elif [ -n "${REX_SESSION:-}" ]; then
 		labels=$("$rex" --autostart=false block ls -s "$REX_SESSION" --json) || exit 1
 	else
 		labels=$("$rex" --autostart=false block ls --json) || exit 1
@@ -457,7 +468,7 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | target NAME | panes NAME... | whoami | which | show-main [HOME]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | target NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
 	exit 64
 }
 

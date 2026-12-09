@@ -24,4 +24,4 @@ stop = '"$HOME/.local/bin/sfy-rex" stop {name}'
 # It refuses a session address, because a session may hold other panes.
 escape = '"$HOME/.local/bin/sfy-rex" escape {name}'
 whoami = '"$HOME/.local/bin/sfy-rex" whoami'
-show_lead = '"$HOME/.local/bin/sfy-rex" show-main {home}'
+show_lead = '"$HOME/.local/bin/sfy-rex" show-main {home} {name}'
