@@ -231,9 +231,6 @@ WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"acme/worker-t530"},{
 expect_out "panes prints the names with a window in either place" "worker-t530
 worker-t9"
 
-# The lead keeps its own session. escape still refuses the sfy process.
-run "send acme-lead" "send -s acme-lead -- hello
-send-key -s acme-lead enter" 0 send acme-lead hello
 run "escape acme-sfy is refused" "" 64 escape acme-sfy
 # The default factory's old sfy session has the name of a shared session, so
 # alive never reads it.
@@ -274,8 +271,8 @@ window new -s tasks acme/planner-t3 -c /work/d --keep-open --focus=false -- echo
 block rename -s tasks $id planner-t3" 0 start acme-planner-t3 /work/d echo hi
 
 # stop closes the window in tasks and any old window of the same agent. An
-# agent with no window in tasks gets the old stop. The lead and the sfy
-# process keep theirs, but stop never kills a shared session.
+# agent with no window in tasks gets the old stop. The sfy process keeps its
+# own session, but stop never kills a shared session.
 run "stop closes $w and its old window" "$look
 --autostart=false window close -s tasks $w
 --autostart=false window close -s acme-agents acme-worker-t530" 0 stop acme-worker-t530
@@ -286,6 +283,66 @@ SFY_HOME=$tmp/home/.sfy run "stop sfy in the default factory" "" 1 stop sfy
 if [ "$(cat "$tmp/err")" = "sfy-rex stop: sfy is a shared session, so stop leaves it running" ]; then
   echo "ok   stop sfy names the shared session"; else
   echo "FAIL stop sfy message: '$(cat "$tmp/err")'"; fail=1; fi
+
+# --- The shared session leads
+#
+# With SFY_HOME, a lead's pane is in leads, in the window <factory>, with the
+# label lead. The window may also hold the notes and status panes. A lead
+# without a window there is in its old session, named as sfy names the lead.
+
+# lead_cases NAME WINDOW runs each subcommand for the lead NAME of SFY_HOME.
+lead_cases() {
+  n=$1 w=$2
+  look="--autostart=false block ls -s leads -w $w --json"
+  rm -rf "$tmp/panes/leads"
+
+  WINDOW_LS_RC=1 run "start $n opens $w in a new leads" "window ls -s leads
+new leads --window sfy-rex -c /work/d -- tail -f /dev/null
+$look
+window new -s leads $w -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s leads $id lead" 0 start "$n" /work/d echo hi
+
+  # The lead's pane is the second of three, so neither the first pane nor a
+  # focused one can stand in for it.
+  sed -e 's/"shell"/"sfy-status"/' -e 's/"worker-t1"/"lead"/' \
+    "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
+  pane=${id%1}2
+  run "send $n reaches the lead's pane" "$look
+send -b $pane -- hello
+send-key -b $pane enter" 0 send "$n" hello
+  run "escape $n reaches the lead's pane" "$look
+--autostart=false send-key -b $pane escape" 0 escape "$n"
+  BLOCK_OUT=$live run "alive $n reads the lead's pane" "$look
+--autostart=false block call -b $pane process" 0 alive "$n"
+  run "target $n" "$look" 0 target "$n"
+  expect_out "target $n names leads" "-s leads -b $pane"
+  run "stop $n closes only its window" "$look
+--autostart=false window close -s leads $w" 0 stop "$n"
+
+  rm "$tmp/panes/leads/$w"
+  run "send $n reaches its old session" "$look
+send -s $n -- hello
+send-key -s $n enter" 0 send "$n" hello
+  run "escape $n reaches its old session" "$look
+--autostart=false send-key -s $n escape" 0 escape "$n"
+  BLOCK_OUT=$live run "alive $n reads its old session" "$look
+--autostart=false block call -s $n process" 0 alive "$n"
+  run "stop $n kills its old session" "$look
+--autostart=false kill $n" 0 stop "$n"
+}
+
+export SFY_HOME="$tmp/factories/jacobjnilsson"
+lead_cases jacobjnilsson-lead jacobjnilsson
+lead_cases jacobjnilsson-main jacobjnilsson
+export SFY_HOME="$tmp/home/.sfy"
+lead_cases lead sfy
+
+# A lead address names its pane or session itself, so nothing looks in leads.
+run "send $b skips leads" "send -b $b -- hello
+send-key -b $b enter" 0 send $b hello
+run "send $a skips leads" "send -s $a -- hello
+send-key -s $a enter" 0 send $a hello
 unset SFY_HOME
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else
