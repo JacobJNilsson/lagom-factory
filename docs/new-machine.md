@@ -69,7 +69,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
     sfy hooks install
     ```
 
-11. Install the Go tools and link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. The tools include golangci-lint v2.10.1 and antislop v1.4.1, so workers can run `make check`. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
+11. Install the helper tools and link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
 
     ```sh
     machine/install.sh --clone-skills

@@ -8,7 +8,7 @@
 #                      On macOS it skips the Linux sandbox items.
 #   --multiplexer NAME with --check, test for this terminal tool: rex (the
 #                      default) or tmux
-#   --no-tools         skip the go install step
+#   --no-tools         skip the helper tools
 #   --no-skills        skip linking the skills
 #   --skills-repo DIR  agent-workflow checkout to link skills from. The env
 #                      var SKILLS_REPO sets it too. The default is
@@ -23,21 +23,10 @@
 #   home              home folder to install into, defaults to $HOME
 set -eu
 
-# One Go tool per line, as module@version. Change a version here to upgrade.
-# An overlay that wants other tools runs machine/install.sh --no-tools and installs its own.
-# mermaid-ascii has no v-prefixed tags, so it pins the commit of tag 1.6.1.
+# One helper tool per line, as module@version. Change a version here to upgrade.
+# lfy installs no language tools.
 TOOLS="
-github.com/JacobJNilsson/anti-slop-go/cmd/antislop@v1.4.1
-github.com/JacobJNilsson/godebt/cmd/godebt@v0.4.0
-mvdan.cc/gofumpt@v0.10.0
-golang.org/x/tools/cmd/goimports@v0.44.0
-github.com/segmentio/golines@v0.13.0
-golang.org/x/tools/gopls@v0.21.1
-honnef.co/go/tools/cmd/staticcheck@v0.7.0
-github.com/AlexanderGrooff/mermaid-ascii@5f00e3d9ac9f
-github.com/caveman-ai/trim-1/cmd/trim@v0.1.0
 github.com/charmbracelet/glow/v2@v2.1.1
-github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.10.1
 "
 
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
