@@ -31,7 +31,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
    The last command prints nothing when the sandbox works.
 
-4. Install Go 1.26 or newer from [go.dev](https://go.dev/dl/) into `/usr/local/go`. Install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), which puts `claude` in `~/.local/bin`, then run `claude` once to log in.
+4. Install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), which puts `claude` in `~/.local/bin`, then run `claude` once to log in.
 
 5. Install a terminal tool. Use tmux.
 
@@ -46,7 +46,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
    Homebrew also runs on Linux. The tap's `sfy` cask lists Linux tarballs for arm64 and amd64, so `brew install jacobjnilsson/tap/sfy` may work if your Homebrew installs casks on Linux. This repo did not test that route. The tarball is the tested one.
 
-7. Put the tool folders `~/.local/bin`, `/usr/local/go/bin` and `~/go/bin` on the `PATH` of your login shell. sfy v0.15.0 or newer reads that `PATH` each time the sfy process starts.
+7. Put `~/.local/bin` on the `PATH` of your login shell. sfy v0.15.0 or newer reads that `PATH` each time the sfy process starts.
 
 8. Set a global git identity, or workers cannot commit. Use your own name and the address that you commit with. A GitHub noreply address keeps the real address private.
 
@@ -69,7 +69,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
     sfy hooks install
     ```
 
-11. Install the helper tools and link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
+11. Link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
 
     ```sh
     machine/install.sh --clone-skills
@@ -96,7 +96,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
 1. Install [Homebrew](https://brew.sh), then the tools. Homebrew puts them on the `PATH`.
 
    ```sh
-   brew install git gh go jq tmux
+   brew install git gh jq tmux
    ```
 
    The sandbox uses Seatbelt, so you need neither bubblewrap, socat nor the AppArmor profile. `machine/install.sh --check` skips them on macOS.
@@ -118,7 +118,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
    brew install jacobjnilsson/tap/sfy
    ```
 
-6. Put `~/go/bin` and `~/.local/bin` on the `PATH`, in your shell profile. Go tools land in `~/go/bin`, or in `GOBIN` when you set it.
+6. Put `~/.local/bin` on the `PATH`, in your shell profile.
 
 7. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `lfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
 

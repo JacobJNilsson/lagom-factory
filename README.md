@@ -10,7 +10,6 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
 - [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust` needs. The pull request flow needs `gh`.
-- [Go](https://go.dev/dl/) 1.26 or newer, to build the helper tools.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
@@ -22,7 +21,7 @@ The install steps below cover all of these. [docs/new-machine.md](docs/new-machi
 
 Do these steps in order.
 
-1. Install git, `gh`, `jq`, Go, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat`. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
+1. Install git, `gh`, `jq`, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat`. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
 2. Clone lagom-factory. Keep the folder, because the commands that the install links point into it. Run every later command of this list from that folder.
 
    ```sh
@@ -46,7 +45,7 @@ Do these steps in order.
 
    On Linux with systemd, add `--slice` to `machine/install.sh` to put agents in a low-priority CPU slice. It needs systemd 254 or newer and a user bus (`loginctl enable-linger`).
 
-   `--check` lists everything that is still missing, each with its fix. Repeat until it prints `ok: nothing is missing`. Add `~/go/bin` and `~/.local/bin` to your `PATH` if the script says so.
+   `--check` lists everything that is still missing, each with its fix. Repeat until it prints `ok: nothing is missing`. Add `~/.local/bin` to your `PATH`.
 
 ### Start your first factory
 
@@ -118,7 +117,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Worker skills, PR size, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
-| Helper tools: glow | `TOOLS` in `machine/install.sh` | `machine/install.sh --no-tools`, then your own installs |
+| glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
 | Skills from agent-workflow | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
 
 The writing rules need the `technical-writing` and `unslop` skills from agent-workflow.
@@ -207,7 +206,7 @@ rex kill <prefix>agents
 
 ### Main agent layout
 
-`show_lead` opens two panes beside the main agent. `notes.md` goes to the right and `status.md` goes above. Both files come from the running factory's state folder, for example `~/.sfy/factories/app`. `machine/rex.toml` passes it as `show-main {home}`, and `SFY_HOME`, which sfy sets for every template command, is the second source. With neither, `show-main` prints an error and exits 1 instead of falling back to `~/.sfy`, so two factories at once each show their own files. Each pane runs `~/.local/bin/mdwatch` on the file when it exists, and focus stays on the main agent. `bin/mdwatch` renders the file with `glow` into a temp file and shows it in `less`, so the view starts at the top. When the modification time, the size or the pane width changes, a watcher ends `less` with `pkill -P` and the script renders again. It works with GNU and BSD `stat` and `pkill`, and it renders with `cat` when `glow` is missing. Links show only their text. `glow` prints every URL after the link text, so `mdwatch` first rewrites reference links and inline links into their text between two zero-width markers and drops the definition lines. Code spans, fenced code and images stay as they are. After `glow` runs, each marker pair becomes an OSC 8 hyperlink to the URL, so the text is clickable and the URL stays hidden. The markers have zero width, so a long URL never changes where `glow` wraps a line. A link that wraps closes at the end of its line and opens again on the next. Bare URLs in the text stay as they are. `mdwatch --render FILE` prints one render to stdout, and the tests use it. The terminal must support OSC 8, and `less` 581 or newer passes it through with `-R`. `install.sh` links it into `~/.local/bin`, and `machine/install.sh` installs `glow`. Without mdwatch, each pane runs `sh -c 'while :; do clear; cat "$1"; sleep 2; done' sh FILE`, which redraws the file every 2 seconds. The labels and the check against a second pair of panes stay the same.
+`show_lead` opens two panes beside the main agent. `notes.md` goes to the right and `status.md` goes above. Both files come from the running factory's state folder, for example `~/.sfy/factories/app`. `machine/rex.toml` passes it as `show-main {home}`, and `SFY_HOME`, which sfy sets for every template command, is the second source. With neither, `show-main` prints an error and exits 1 instead of falling back to `~/.sfy`, so two factories at once each show their own files. Each pane runs `~/.local/bin/mdwatch` on the file when it exists, and focus stays on the main agent. `bin/mdwatch` renders the file with `glow` into a temp file and shows it in `less`, so the view starts at the top. When the modification time, the size or the pane width changes, a watcher ends `less` with `pkill -P` and the script renders again. It works with GNU and BSD `stat` and `pkill`, and it renders with `cat` when `glow` is missing. Links show only their text. `glow` prints every URL after the link text, so `mdwatch` first rewrites reference links and inline links into their text between two zero-width markers and drops the definition lines. Code spans, fenced code and images stay as they are. After `glow` runs, each marker pair becomes an OSC 8 hyperlink to the URL, so the text is clickable and the URL stays hidden. The markers have zero width, so a long URL never changes where `glow` wraps a line. A link that wraps closes at the end of its line and opens again on the next. Bare URLs in the text stay as they are. `mdwatch --render FILE` prints one render to stdout, and the tests use it. The terminal must support OSC 8, and `less` 581 or newer passes it through with `-R`. `install.sh` links it into `~/.local/bin`, and `machine/install.sh` installs nothing, but its `--check` run prints a note when `glow` is missing. Without mdwatch, each pane runs `sh -c 'while :; do clear; cat "$1"; sleep 2; done' sh FILE`, which redraws the file every 2 seconds. The labels and the check against a second pair of panes stay the same.
 
 - The template splits `$REX_BLOCK`, or the session's focused block when `$REX_BLOCK` is unset. It does nothing when neither `$REX_BLOCK` nor `$REX_SESSION` is set.
 - The state folder is the `{home}` argument, then `$SFY_HOME`. With neither, `show-main` prints an error and exits 1, with no `~/.sfy` fallback.
@@ -289,7 +288,7 @@ The links and the `bases` files use absolute paths. After a move of the clone, d
 
 ### What it installs
 
-- One helper tool with `go install`: glow, the renderer for `mdwatch`. The `TOOLS` list at the top of the script holds the versions. An upgrade is a one-line change. lfy installs no language tools.
+- No helper tools. `mdwatch` renders with glow when glow is on the `PATH`, and with `cat` otherwise. lfy installs no language toolchain or linter. Install those with your own setup after this script.
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - With `--slice`, on Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - With `--slice`, on Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
@@ -302,11 +301,11 @@ The links and the `bases` files use absolute paths. After a move of the clone, d
 machine/install.sh
 ```
 
-Then run the root `./install.sh`, or `./install.sh --rex` with Rex, and restart sfy. Add the Go bin folder to `PATH` if the script says so.
+Then run the root `./install.sh`, or `./install.sh --rex` with Rex, and restart sfy.
 
-Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` skips `go install`. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--slice` adds the slice and the Rex drop-in, and with `--check` it adds their rows. `--no-slice` does nothing and stays so old commands run. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
+Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` does nothing and stays so old commands run. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--slice` adds the slice and the Rex drop-in, and with `--check` it adds their rows. `--no-slice` does nothing and stays so old commands run. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
 
-Running it twice is safe. `go install` is idempotent, and a skill link that already points at the right folder changes nothing. A different file at a skill path moves to `<path>.bak`.
+Running it twice is safe. A skill link that already points at the right folder changes nothing. A different file at a skill path moves to `<path>.bak`.
 
 ### Run agents in a low-priority slice
 
