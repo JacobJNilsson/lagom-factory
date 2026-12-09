@@ -287,7 +287,7 @@ if [ "$(cat "$tmp/err")" = "sfy-rex stop: sfy is a shared session, so stop leave
 # --- The shared session leads
 #
 # With SFY_HOME, a lead's pane is in leads, in the window <factory>, with the
-# label lead. The window may also hold the notes and status panes. A lead
+# label "<factory> lead", or the older label lead. The window may also hold the notes and status panes. A lead
 # without a window there is in its old session, named as sfy names the lead.
 
 # lead_cases NAME WINDOW runs each subcommand for the lead NAME of SFY_HOME.
@@ -301,11 +301,11 @@ new leads --window sfy-rex -c /work/d -- tail -f /dev/null
 $look
 window new -s leads $w -c /work/d --keep-open --focus=false -- echo hi
 $look
-block rename -s leads $id lead" 0 start "$n" /work/d echo hi
+block rename -s leads $id $w lead" 0 start "$n" /work/d echo hi
 
   # The lead's pane is the second of three, so neither the first pane nor a
   # focused one can stand in for it.
-  sed -e 's/"shell"/"sfy-status"/' -e 's/"worker-t1"/"lead"/' \
+  sed -e 's/"shell"/"sfy-status"/' -e "s/\"worker-t1\"/\"$w lead\"/" \
     "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
   pane=${id%1}2
   run "send $n reaches the lead's pane" "$look
@@ -319,6 +319,17 @@ send-key -b $pane enter" 0 send "$n" hello
   expect_out "target $n names leads" "-s leads -b $pane"
   run "stop $n closes only its window" "$look
 --autostart=false window close -s leads $w" 0 stop "$n"
+
+  # A lead from before the factory label carries the label lead.
+  sed -e 's/"shell"/"sfy-status"/' -e 's/"worker-t1"/"lead"/' \
+    "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
+  run "send $n reaches a pane labelled lead" "$look
+send -b $pane -- hello
+send-key -b $pane enter" 0 send "$n" hello
+  run "escape $n reaches a pane labelled lead" "$look
+--autostart=false send-key -b $pane escape" 0 escape "$n"
+  BLOCK_OUT=$live run "alive $n reads a pane labelled lead" "$look
+--autostart=false block call -b $pane process" 0 alive "$n"
 
   rm "$tmp/panes/leads/$w"
   run "send $n reaches its old session" "$look
