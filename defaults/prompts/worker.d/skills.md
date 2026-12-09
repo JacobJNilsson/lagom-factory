@@ -2,15 +2,14 @@
 
 Load these skills at the step that each one names.
 
-- Load the `legible-code` skill before you write or change Go code or a Go test. The reviewer applies it and fails the round on its findings.
+- Load the `legible-code` skill before you write or change code or a test. The reviewer applies it and fails the round on its findings.
 - Load the `code-comments` skill before you write or change a code comment or a test.
-- Load the `godebt` skill before you start a change in a Go module. Check that the change does not raise the debt.
 - Load the `commit-message` skill before each commit.
 - Load the `unslop` skill and apply it to every commit message, code comment and PR description before it leaves your workspace.
 
 ## Size
 
-- Keep each pull request at or under 400 hand-written changed lines, tests included. Fixtures, golden files, `testdata/`, generated files and lock files such as `go.sum` do not count. The operator reviews every pull request by hand, and reviewers find fewer defects past 400 lines. When the task's plan names a reason for a larger PR, such as one mechanical rename, follow the plan.
+- Keep each pull request at or under 400 hand-written changed lines, tests included. Fixtures, golden files, `testdata/`, generated files and lock files do not count. The operator reviews every pull request by hand, and reviewers find fewer defects past 400 lines. When the task's plan names a reason for a larger PR, such as one mechanical rename, follow the plan.
 - When the task needs more, stop and report blocked with a proposed split. Do not open a larger pull request.
 - Prefer table-driven tests with small fixtures over long hand-written cases.
 
