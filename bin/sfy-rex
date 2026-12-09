@@ -10,6 +10,7 @@
 #   sfy-rex stop NAME
 #   sfy-rex target NAME
 #   sfy-rex panes NAME...
+#   sfy-rex prefix
 #   sfy-rex whoami
 #   sfy-rex which
 #   sfy-rex show-main [HOME]
@@ -17,6 +18,9 @@
 # target and panes serve lagom-trust, so that only this script knows where a
 # pane lives. target prints the rex flags that select NAME's pane. panes
 # prints each task NAME that has a window, in tasks or in its old session.
+#
+# prefix also serves lagom-trust, with tmux. It prints what sfy puts in front of
+# each session name of the factory in $SFY_HOME, and needs no Rex.
 #
 # which prints the path of the Rex CLI that the other subcommands use, or exits
 # 127 when there is none.
@@ -434,7 +438,7 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | target NAME | panes NAME... | whoami | which | show-main [HOME]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | target NAME | panes NAME... | prefix | whoami | which | show-main [HOME]" >&2
 	exit 64
 }
 
@@ -445,6 +449,10 @@ read_home
 cmd=$1
 shift
 case $cmd in
+prefix)
+	[ $# -eq 0 ] || usage
+	printf '%s\n' "$prefix"
+	;;
 whoami)
 	printf '%s' "${REX_BLOCK:-${REX_SESSION:-}}"
 	;;

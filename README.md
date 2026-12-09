@@ -87,7 +87,14 @@ A change to a repo with a GitHub remote goes from your first message to a merged
 
    Trust lets the repo's `.claude` settings and hooks run. Give the factory only repos whose content you trust.
 
-   When sfy cannot write the mark, an agent may stop at the dialog. sfy then sends the lead the note `sfy could not mark <folder> trusted`. Then attach to the session of the waiting agent and answer the dialog there. With Rex, open the window `lfy-<name>/<agent>` in the session `tasks`. With tmux, run `tmux ls` to find the session, such as `lfy-<name>-worker-<id>` or `lfy-<name>-review-<id>-<round>`. Then attach to it:
+   When sfy cannot write the mark, an agent may stop at the dialog. sfy then sends the lead the note `sfy could not mark <folder> trusted`. Then list the waiting agents, and accept a dialog with the agent and the folder that `pending` printed:
+
+   ```sh
+   SFY_HOME=~/.sfy/factories/lfy-<name> lagom-trust pending
+   SFY_HOME=~/.sfy/factories/lfy-<name> lagom-trust accept <agent> <folder>
+   ```
+
+   You can also attach to the session of the waiting agent and answer the dialog there. With Rex, open the window `lfy-<name>/<agent>` in the session `tasks`. With tmux, run `tmux ls` to find the session, such as `lfy-<name>-worker-<id>` or `lfy-<name>-review-<id>-<round>`. Then attach to it:
 
    ```sh
    tmux attach -t lfy-<name>-worker-<id>
@@ -251,7 +258,7 @@ Run `sh test/names.sh` to test the name branching, the `alive` exit codes and th
 
 Claude Code shows a trust dialog the first time it runs in a folder it has not seen. sfy marks the folder as trusted before each worker and reviewer starts, so an agent shows the dialog only when that write fails. It then waits until someone accepts the dialog. [docs/claude-trust.md](docs/claude-trust.md) explains the rules and which folders sfy trusts.
 
-`bin/lagom-trust` works on the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. It has two parts: commands that mark folders as trusted, and commands that find and accept a dialog that already shows. With tmux, `lagom-trust pending` and `accept` do not yet find the agents of a lagom factory, because the agent names they read lack the factory prefix. There, [attach to the agent's session](#your-first-task) instead.
+`bin/lagom-trust` works on the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. It has two parts: commands that mark folders as trusted, and commands that find and accept a dialog that already shows. When sfy's mark fails, [`pending` and `accept`](#accept-a-dialog-that-shows) are the fallback.
 
 ### Mark folders as trusted
 
@@ -268,7 +275,7 @@ Both commands set `projects.<folder>.hasTrustDialogAccepted` to `true` in Claude
 
 A web UI or a script can call these two commands. Both find the agents of the factory from the folders in `<sfy_home>/sessions` and look only at names that hold `worker-` or `review-`. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then `multiplexer` in `<sfy_home>/config.toml`, then in `~/.sfy/config.toml`, and default to `rex`.
 
-With Rex, the commands ask `bin/sfy-rex` where an agent's pane is, so they keep no rule of their own. `sfy-rex target AGENT` prints the rex flags that select the pane. For a task with a window in `tasks`, they are `-s tasks -b <block-id>`. For a task without one, they name its old window, `-s <prefix>agents -w <prefix><agent>`. The commands capture the pane with `rex capture <flags> --unwrap --trim`. With tmux, the pane is the active pane of the tmux session named after the agent, captured with `tmux capture-pane -p -J`.
+With Rex, the commands ask `bin/sfy-rex` where an agent's pane is, so they keep no rule of their own. `sfy-rex target AGENT` prints the rex flags that select the pane. For a task with a window in `tasks`, they are `-s tasks -b <block-id>`. For a task without one, they name its old window, `-s <prefix>agents -w <prefix><agent>`. The commands capture the pane with `rex capture <flags> --unwrap --trim`. With tmux, sfy puts the factory's prefix in front of each session name, and the commands get that prefix from `sfy-rex prefix`. The prefix is the name of the factory folder and a `-`, and it is empty for `~/.sfy`. So in the factory `lfy-app`, the pane of `worker-t1` is the active pane of the tmux session `lfy-app-worker-t1`. The commands capture it with `tmux capture-pane -p -J`.
 
 The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the cursor on option 1, "Yes". A dialog with the cursor on another option does not count.
 

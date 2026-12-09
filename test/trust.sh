@@ -285,6 +285,48 @@ $(look worker-t7)
 rex --autostart=false send-key -s tasks -b block:worker-t7 enter" accept worker-t7 /home/user/src/example-repo
 rm -r "$tmp/screen/tasks" "$sfy_home/sessions/worker-t7"
 
+# In a factory below ~/.sfy/factories, the session folder keeps the plain agent
+# name and sfy puts the factory's prefix on the tmux session.
+sfy_home=$tmp/home/.sfy/factories/lfy-app
+mkdir -p "$sfy_home/sessions/worker-t1"
+rm "$tmp"/screen/*
+cp "$screens/dialog.txt" "$tmp/screen/lfy-app-worker-t1"
+# The default factory's worker-t1 waits too and belongs to no lfy-app command.
+cp "$screens/dialog-old.txt" "$tmp/screen/worker-t1"
+run "tmux pending in a prefixed factory" 0 "tmux list-sessions -F #{session_name}
+tmux capture-pane -p -J -t =lfy-app-worker-t1:" pending --multiplexer tmux
+expect_out "tmux pending names the agent without the prefix" "worker-t1	/home/user/src/example-repo"
+run "tmux accept in a prefixed factory" 0 "tmux capture-pane -p -J -t =lfy-app-worker-t1:
+tmux send-keys -t =lfy-app-worker-t1: Enter" accept worker-t1 /home/user/src/example-repo --multiplexer tmux
+
+# With Rex, sfy-rex resolves the window from the plain name and SFY_HOME. A
+# copy of lagom-trust runs next to a fake sfy-rex that records both.
+mkdir "$tmp/fake" "$tmp/screen/tasks"
+cp "$script" "$tmp/fake/lagom-trust"
+cat >"$tmp/fake/sfy-rex" <<'STUB'
+echo "sfy-rex $* in $SFY_HOME" >>"$CALLS"
+case $1 in
+which) echo rex ;;
+panes) echo worker-t1 ;;
+target) echo "-s tasks -b block:$2" ;;
+esac
+STUB
+cp "$screens/dialog.txt" "$tmp/screen/tasks/worker-t1"
+real_script=$script
+script=$tmp/fake/lagom-trust
+target_call="sfy-rex target worker-t1 in $sfy_home"
+fake_cap="$target_call
+rex --autostart=false capture -s tasks -b block:worker-t1 --unwrap --trim"
+run "rex pending in a prefixed factory" 0 "sfy-rex which in $sfy_home
+sfy-rex panes worker-t1 in $sfy_home
+$fake_cap" pending
+expect_out "rex pending names the waiting worker" "worker-t1	/home/user/src/example-repo"
+run "rex accept in a prefixed factory" 0 "sfy-rex which in $sfy_home
+$fake_cap
+$target_call
+rex --autostart=false send-key -s tasks -b block:worker-t1 enter" accept worker-t1 /home/user/src/example-repo
+script=$real_script
+
 # --- sync and add
 
 # The scratch file is not named .claude.json, so no test can touch the real one.

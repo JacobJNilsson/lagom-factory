@@ -89,7 +89,7 @@ multiplexer() {
 		# install.sh links both scripts into one folder.
 		rex=$(sfy_rex which) || die $EX_PANE "rex not found"
 		;;
-	tmux) ;;
+	tmux) prefix=$(sfy_rex prefix) ;;
 	*) die $EX_USAGE "unknown multiplexer $mux" ;;
 	esac
 }
@@ -114,33 +114,34 @@ agents() {
 }
 
 # sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
-# lives.
+# lives and which prefix sfy puts on session names.
 sfy_rex() {
 	sh "$(dirname "$0")/sfy-rex" "$@"
 }
 
 # capture NAME prints the screen of the agent's pane, with soft-wrapped lines
 # joined, so a long folder stays on one line. With tmux, sfy names each
-# agent's session after the agent.
+# agent's session after the factory's prefix and the agent.
 capture() {
 	if [ "$mux" = rex ]; then
 		scope=$(sfy_rex target "$1") || return
 		# shellcheck disable=SC2086
 		"$rex" --autostart=false capture $scope --unwrap --trim
 	else
-		tmux capture-pane -p -J -t "=$1:"
+		tmux capture-pane -p -J -t "=$prefix$1:"
 	fi
 }
 
 # panes AGENT... prints the name of each pane that the multiplexer has, one
-# per line: with Rex each AGENT that has a window, with tmux every session.
+# per line: with Rex each AGENT that has a window, with tmux every session
+# that starts with the factory's prefix, without that prefix.
 # A failed listing prints nothing, because a missing session or server holds
 # no pane.
 panes() {
 	if [ "$mux" = rex ]; then
 		sfy_rex panes "$@"
 	else
-		tmux list-sessions -F '#{session_name}' 2>/dev/null
+		tmux list-sessions -F '#{session_name}' 2>/dev/null | sed -n "s/^$prefix//p"
 	fi
 	return 0
 }
@@ -152,7 +153,7 @@ press_enter() {
 		# shellcheck disable=SC2086
 		"$rex" --autostart=false send-key $scope enter
 	else
-		tmux send-keys -t "=$1:" Enter
+		tmux send-keys -t "=$prefix$1:" Enter
 	fi
 }
 
