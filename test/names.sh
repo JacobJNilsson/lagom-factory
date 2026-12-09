@@ -232,9 +232,6 @@ expect_out "panes prints the names with a window in either place" "worker-t530
 worker-t9"
 
 run "escape acme-sfy is refused" "" 64 escape acme-sfy
-# The default factory's old sfy session has the name of a shared session, so
-# alive never reads it.
-SFY_HOME=$tmp/home/.sfy run "alive sfy in the default factory" "" 1 alive sfy
 
 # start opens a task in tasks and labels its pane with the agent name.
 rm -r "$tmp/panes/tasks"
@@ -278,11 +275,48 @@ run "stop closes $w and its old window" "$look
 --autostart=false window close -s acme-agents acme-worker-t530" 0 stop acme-worker-t530
 run "stop closes the old window" "$old
 --autostart=false window close -s acme-agents acme-worker-t9" 0 stop acme-worker-t9
-run "stop acme-sfy" "--autostart=false kill acme-sfy" 0 stop acme-sfy
-SFY_HOME=$tmp/home/.sfy run "stop sfy in the default factory" "" 1 stop sfy
+run "stop acme-sfy" "--autostart=false block ls -s sfy -w acme --json
+--autostart=false kill acme-sfy" 0 stop acme-sfy
+SFY_HOME=$tmp/home/.sfy run "stop sfy in the default factory" "--autostart=false block ls -s sfy -w sfy --json" 1 stop sfy
 if [ "$(cat "$tmp/err")" = "sfy-rex stop: sfy is a shared session, so stop leaves it running" ]; then
   echo "ok   stop sfy names the shared session"; else
   echo "FAIL stop sfy message: '$(cat "$tmp/err")'"; fail=1; fi
+
+# --- The shared session sfy
+#
+# With SFY_HOME, the sfy process is in sfy, in the window <factory>, with the
+# label sfy. A process without a window there is in its old session
+# <prefix>sfy. The default factory has no prefix, so its old session, sfy, is
+# the shared session. Nothing may act on it.
+export SFY_HOME="$tmp/factories/jacobjnilsson"
+n=jacobjnilsson-sfy
+look="--autostart=false block ls -s sfy -w jacobjnilsson --json"
+rm -rf "$tmp/panes/sfy"
+WINDOW_LS_RC=1 run "start $n opens jacobjnilsson in a new sfy" "window ls -s sfy
+new sfy --window sfy-rex -c /work/d -- tail -f /dev/null
+$look
+window new -s sfy jacobjnilsson -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s sfy $id sfy" 0 start $n /work/d echo hi
+BLOCK_OUT=$live run "alive $n reads its block" "$look
+--autostart=false block call -b $id process" 0 alive $n
+run "stop $n closes only its window" "$look
+--autostart=false window close -s sfy jacobjnilsson" 0 stop $n
+run "escape $n is refused" "" 64 escape $n
+rm "$tmp/panes/sfy/jacobjnilsson"
+BLOCK_OUT=$live run "alive $n reads its old session" "$look
+--autostart=false block call -s $n process" 0 alive $n
+run "stop $n kills its old session" "$look
+--autostart=false kill $n" 0 stop $n
+
+# The default factory has no window sfy in the session sfy. The fake rex says
+# that the shared session has a live child, which belongs to another factory.
+# Neither alive nor send may read or write it.
+export SFY_HOME="$tmp/home/.sfy"
+look="--autostart=false block ls -s sfy -w sfy --json"
+BLOCK_OUT=$live run "alive sfy in the default factory" "$look" 1 alive sfy
+run "send sfy in the default factory" "$look" 1 send sfy hello
+run "escape sfy in the default factory is refused" "" 64 escape sfy
 
 # --- The shared session leads
 #

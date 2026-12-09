@@ -32,14 +32,14 @@
 # $REX_BLOCK, else its session address (session:<uuid>), else nothing.
 #
 # NAME is an agent name with or without the factory's prefix, or a lead
-# address (block:<uuid> or session:<uuid>). The agent sfy keeps its own
-# session, <prefix>sfy. Every factory shares the other sessions. The lead (the
-# agent lead or main) opens in leads, in the window <factory>. Any other agent
-# is a task and opens in tasks, in the window <factory>/<agent>. Each
-# subcommand looks in the shared session first, then in the old place, where
-# agents that started earlier stay until they end: a lead in its own session
-# NAME, and a task in its window in <prefix>agents. Without $SFY_HOME the
-# factory is unknown, and every subcommand keeps the old rules.
+# address (block:<uuid> or session:<uuid>). The lead (the agent lead or main)
+# opens in leads, in the window <factory>. The sfy process (the agent sfy)
+# opens in sfy, in the window <factory>. Any other agent is a task and opens in
+# tasks, in the window <factory>/<agent>. Each subcommand looks in the shared
+# session first, then in the old place, where agents that started earlier stay
+# until they end: a lead or the sfy process in its own session NAME, and a task
+# in its window in <prefix>agents. Without $SFY_HOME the factory is unknown, and
+# every subcommand keeps the old rules.
 
 mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
@@ -102,14 +102,13 @@ agents_session() {
 	session=${p:-sfy-}agents
 }
 
-# shared_place sets $session, $window and $label to the place of a lead or a
-# task in the shared sessions, from what parse set. A lead's label holds the
-# factory, so the operator can tell the lead tabs apart. $old_label is the
-# label that leads had before that, and is empty for a task. It returns 1 for
-# the sfy process, which has no shared place.
+# shared_place sets $session, $window and $label to the place of a lead, the
+# sfy process or a task in the shared sessions, from what parse set. A lead's
+# label holds the factory, so the operator can tell the lead tabs apart.
+# $old_label is the label that leads had before that, and is empty otherwise.
 shared_place() {
 	case $kind in
-	serve) return 1 ;;
+	serve) session=sfy window=$factory label=sfy old_label= ;;
 	lead) session=leads window=$factory label="$factory lead" old_label=lead ;;
 	*) session=tasks window=$factory/$agent label=$agent old_label= ;;
 	esac
@@ -130,7 +129,8 @@ locate() {
 	block) scope_args="-b $1" && return 0 ;;
 	session) scope_args="-s $1" && return 0 ;;
 	esac
-	if [ -n "$factory" ] && shared_place; then
+	if [ -n "$factory" ]; then
+		shared_place
 		id=$(find_block "$session" "$window" "$label" "$old_label")
 		rc=$?
 		[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
@@ -209,7 +209,8 @@ start() {
 	# sfy never starts an address, so a block: or session: name opens a
 	# worker window.
 	parse "$name"
-	if [ -n "$factory" ] && shared_place; then
+	if [ -n "$factory" ]; then
+		shared_place
 		open_window "$session" "$window" "$label" "$dir" "$@"
 	fi
 	case $kind in lead | serve)
