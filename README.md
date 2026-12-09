@@ -1,6 +1,6 @@
 # lagom-factory
 
-lagom-factory, short name lfy, is a software factory implementation on sfy ([simple-factory](https://github.com/JacobJNilsson/simple-factory)). It adds config, prompt additions and Rex templates. "Lagom" is Swedish for "just the right amount": more than simple, not complex. `lfy` is also the command that starts a lagom factory. It works like `sfy` and loads the lagom defaults. The license is MIT, see `LICENSE`.
+lagom-factory, short name lfy, is a software factory implementation on sfy ([simple-factory](https://github.com/JacobJNilsson/simple-factory)). It adds config, prompt additions and Rex templates. "Lagom" is Swedish for "just the right amount": more than simple, not complex. `lfy` is also the command that starts a lagom factory. It works like `sfy` and loads the lagom defaults. The license is MIT, see `LICENSE`. To report a bug or run the tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Getting started
 
@@ -61,7 +61,7 @@ lfy creates the factory folder `~/.sfy/factories/lfy-my-factory/`, adds the clon
 
 In an agent session that you opened yourself, run `lfy register`. The session becomes the lead of the factory for its folder. This needs a terminal set with a `whoami` template, which Rex has, and sfy's user hooks from `sfy hooks install`.
 
-A `git pull` in the clone updates the defaults of every lfy factory. Restart a factory to apply them. `sfy restart --update` updates sfy only. lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests the version.
+To update lagom-factory, see [Updates and what can break](#updates-and-what-can-break).
 
 ### The bases file
 
@@ -125,6 +125,22 @@ What the tmux path loses, because these features call Rex through `bin/sfy-rex`:
 - The shared Rex sessions, `tasks` for the workers and reviewers and `leads` for the main agents. With tmux, each agent gets its own session.
 
 Everything else works the same: prompts, branch names, the pull request flow, plan first, and the writing rules.
+
+## Updates and what can break
+
+A `git pull` in the clone changes the prompts of every lagom factory at its next `lfy restart`. The new rules apply to each agent that starts after it. `sfy restart --update` updates sfy only.
+
+lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests the version.
+
+`main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `lfy restart`. Run `git checkout main` to follow `main` again.
+
+An update can break a factory in three ways:
+
+- A new sfy key that an older sfy refuses. The `agent_prefix` key of `machine/install.sh --slice` is one case. Update sfy first.
+- A prompt rule that changes how agents work. The merge-risk section that every pull request now carries is one case.
+- A renamed prompt file. Your override in `.sfy/prompts/` then no longer replaces the default. The move from `prompts/main.d/` to `defaults/prompts/lead.d/` is one case.
+
+Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
 ## Layout
 
@@ -209,7 +225,7 @@ Claude Code adds a `Co-Authored-By` trailer to commits and a `Generated with Cla
 
 ## Sessions in Rex
 
-The config works on macOS and Linux. Each template is one line that calls `bin/sfy-rex`, which holds all the Rex logic. The templates call it by `$HOME/.local/bin/sfy-rex`, because the sfy process may have a minimal `PATH`. `install.sh` links the script there. The script finds the Rex CLI with `command -v rex`, so a `rex` on the `PATH` wins (`/usr/local/bin/rex` on Linux). When the `PATH` has none, it uses the binary inside the Rex app bundle under `$HOME/Library/Application Support`. If neither exists, it prints `sfy-rex: rex not found; install it or add it to PATH` and exits 127. `sfy-rex which` prints the path it finds, and `machine/install.sh --check` uses it. Run `make test` to run every test in `test/`.
+The config works on macOS and Linux. Each template is one line that calls `bin/sfy-rex`, which holds all the Rex logic. The templates call it by `$HOME/.local/bin/sfy-rex`, because the sfy process may have a minimal `PATH`. `install.sh` links the script there. The script finds the Rex CLI with `command -v rex`, so a `rex` on the `PATH` wins (`/usr/local/bin/rex` on Linux). When the `PATH` has none, it uses the binary inside the Rex app bundle under `$HOME/Library/Application Support`. If neither exists, it prints `sfy-rex: rex not found; install it or add it to PATH` and exits 127. `sfy-rex which` prints the path it finds, and `machine/install.sh --check` uses it.
 
 Every factory's workers and reviewers share one Rex session, `tasks`. `sfy-rex` takes the factory's name from `SFY_HOME`, which sfy sets for every template command. The name follows sfy's prefix rule: the folder's base name without a leading dot, in lower case. Each character outside `a-z`, `0-9` and `-` becomes `-`. Each agent is a window named `<factory>/<agent>`, for example `acme/worker-t48` or `lfy-app/review-t48-2`, so two factories can each run a `worker-t48`. The agent's pane carries the label `<agent>`. Any other agent of a process with its own `session_name`, such as `planner-t3`, goes to `tasks` too.
 
