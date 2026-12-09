@@ -9,7 +9,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 ### Prerequisites
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
-- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust` needs. The pull request flow needs `gh`.
+- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust add` and `lagom-trust sync` need. The pull request flow needs `gh`.
 - [Go](https://go.dev/dl/) 1.26 or newer, to build the helper tools.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
@@ -72,15 +72,47 @@ A wrapper that runs sfy itself can source `lib/bases.sh`. It calls `add_base FOL
 
 An earlier lfy linked the entries of `defaults/` into the factory folder. The first `lfy`, `lfy up`, `lfy restart` or `lfy register` removes those links and keeps everything else in the folder.
 
-### What to expect
+### Your first task
 
-- The main agent starts in your terminal as a Claude Code session. Describe what you want built. It writes task files and starts workers.
-- Each worker works in its own git worktree. A fresh reviewer checks each result.
-- A worker or reviewer stops at Claude Code's trust dialog the first time a task uses a new repo. Run `lagom-trust pending` to list the waiting agents. Accept one with `lagom-trust accept`, or answer the dialog in the agent's pane. To skip the dialog, run `lagom-trust sync` before you start tasks for a new repo. See [Folder trust](#folder-trust).
+The main agent, which sfy calls the lead, starts in your terminal as a Claude Code session. It writes task files and starts workers. Each worker on a repo works in its own git worktree, and a fresh reviewer checks each result.
+
 - With Rex, `notes.md` and `status.md` open in panes beside the main agent. Workers and reviewers appear as windows in the Rex session `tasks`, which every factory shares, named `<factory>/<agent>`. See [Sessions in Rex](#sessions-in-rex).
-- With tmux, no panes open. Run `lfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t worker-<id>` to watch one.
+- With tmux, no panes open. Run `lfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t lfy-<name>-worker-<id>` to watch one.
 - The sfy process runs without a window. Its log is `~/.sfy/factories/lfy-<name>/sfy.log`.
-- Run `lfy down` from a terminal outside the agent sessions to stop everything. Run `lfy up` in the same folder to start again.
+- To stop the sfy process, the workers and the reviewers, run `lfy down` from a terminal outside the agent sessions. The lead keeps running. Run `lfy up` in the same folder to start again.
+
+A change to a repo with a GitHub remote goes from your first message to a merged pull request in these steps.
+
+1. **Folder trust.** Before each worker and reviewer starts, sfy marks a folder as trusted in Claude Code. So you normally see no trust dialog for them. For a task with a repo, that folder is the repo, or sfy's clone of a repo that the task names by URL. For a task with no repo, it is the task's own folder. Claude Code can still ask you about the folder where you start the lead.
+
+   Trust lets the repo's `.claude` settings and hooks run. Give the factory only repos whose content you trust.
+
+   When sfy cannot write the mark, an agent may stop at the dialog. sfy then sends the lead the note `sfy could not mark <folder> trusted`. Then attach to the session of the waiting agent and answer the dialog there. With Rex, open the window `lfy-<name>/<agent>` in the session `tasks`. With tmux, run `tmux ls` to find the session, such as `lfy-<name>-worker-<id>` or `lfy-<name>-review-<id>-<round>`. Then attach to it:
+
+   ```sh
+   tmux attach -t lfy-<name>-worker-<id>
+   ```
+
+2. **Describe the change to the lead.** For a change to a repo, the lead first starts a [plan task](#plan-first) on the plan model. The plan lands as `plan.md` in that task's workspace, `~/.sfy/factories/lfy-<name>/work/<id>/`. The lead skips the plan for a trivial change, such as a typo.
+3. **Answer the open questions.** The lead writes them to `notes.md` and waits for your answer. Read `notes.md` beside the lead in Rex, or in `~/.sfy/factories/lfy-<name>/notes.md`.
+4. **Follow the tasks.** The lead makes one task per slice of the plan. After the review passes, the worker opens a pull request with a `## Merge risk` section and at most 400 hand-written changed lines. A plan can give a reason for a larger one. Run `lfy status` to follow the tasks.
+5. **The merge.** When the review passes and the PR checks pass, the lead runs `gh pr merge <n> --rebase`. sfy gives the lead no allow rule for `gh`, so Claude Code asks you before each `gh` command of the flow, in the lead's pane. Your answer to the `gh pr merge` prompt decides the merge. Your own Claude Code settings may allow `gh` commands, or you may run Claude Code in a mode that skips prompts. Then the lead merges with no question.
+
+   To keep every merge for yourself, add `no_merge = true` to `.sfy/config.toml` in the working folder of the factory. That covers every repo of the factory, unless a repo's own `.sfy/config.toml` sets `no_merge = false`. For one repo only, put the file in that repo's folder instead. For a repo that a task names by URL, that folder is the clone in `~/.sfy/factories/lfy-<name>/repos/`, which exists once the first task on it starts. With no-merge, the lead leaves the approved pull request for you. Merge it, then tell the lead, and it completes the task. Do not use the old file name `.sfy.toml`.
+
+   sfy skips a `.sfy/` folder in the working folder that group or others can write. A common umask such as `002` creates folders like that. Then sfy ignores `no_merge`, and the lead can merge. So make the folder yours alone, and check it. Run these commands in the working folder. If `.sfy/config.toml` already has a `[table]`, add the line above the first one by hand instead of with `printf`.
+
+   ```sh
+   mkdir -p .sfy
+   printf 'no_merge = true\n' >> .sfy/config.toml
+   chmod go-w .sfy .sfy/config.toml
+   lfy restart
+   lfy config
+   ```
+
+   The restart makes the running sfy process read the new setting. `lfy config` names each override it skips, with the reason. It must list none, and it must show `no_merge = true`.
+
+6. **Check what the repo needs.** The merge step needs CI checks on pull requests and rebase merges allowed in the repo settings. It also needs a repo that requires no human review. If your repo lacks one of these, use no-merge.
 
 ### No Rex? Use tmux
 
@@ -152,7 +184,7 @@ Two prompt additions apply the rule. `defaults/prompts/lead.d/branch-type.md` te
 sfy pushes the task branch and integrates it with plain git by default. Two prompt additions add pull requests on GitHub with `gh` for repos with a GitHub remote.
 
 - `defaults/prompts/worker.d/pull-request.md`: after the push that sfy asks for, the worker opens a pull request with `gh pr create --title '<title>' --body-file <file>`. The pull request targets the default branch, or the base branch that the task names. It writes the body with the `pr-description` skill, never commits the file and deletes it right after. If the pull request is open, the worker only pushes to it. Then it reports pushed.
-- `defaults/prompts/lead.d/pull-request.md`: for an approved task, the main agent finds the pull request with `gh pr list --head <branch>`, runs `gh pr update-branch <n> --rebase` when the branch is behind, and waits with `gh pr checks <n> --watch`. It merges with `gh pr merge <n> --rebase` only when the checks pass, then runs `sfy task complete <id>`. A failed check goes to the worker with `sfy task feedback`, or to the operator. The flow never merges where a per-repo no-merge setting forbids it. A repo with no GitHub remote keeps sfy's plain-git default.
+- `defaults/prompts/lead.d/pull-request.md`: for an approved task, the main agent finds the pull request with `gh pr list --head <branch>`, runs `gh pr update-branch <n> --rebase` when the branch is behind, and waits with `gh pr checks <n> --watch`. It merges with `gh pr merge <n> --rebase` only when the checks pass, then runs `sfy task complete <id>`. A failed check goes to the worker with `sfy task feedback`, or to the operator. The flow never merges where a per-repo no-merge setting forbids it. [Your first task](#your-first-task) explains the permission prompt before the merge and how to set no-merge. A repo with no GitHub remote keeps sfy's plain-git default.
 
 The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prompts/reviewer.d/github.md`. Both forbid comments, replies and reviews on PRs and issues. Only the worker file lets the flow change a PR. The writing rules live once in `defaults/prompts/shared/writing.md`. The worker and reviewer folders each reach that file through a `writing.md` link.
 
@@ -217,13 +249,13 @@ Run `sh test/names.sh` to test the name branching, the `alive` exit codes and th
 
 ## Folder trust
 
-Claude Code shows a trust dialog the first time it runs in a folder it has not seen. A worker or reviewer waits at that dialog until someone accepts it. In a factory it appears once for each new repo, because Claude Code keys trust on the repo's main checkout and every worktree shares it. [docs/claude-trust.md](docs/claude-trust.md) explains the rules and which folders prompt.
+Claude Code shows a trust dialog the first time it runs in a folder it has not seen. sfy marks the folder as trusted before each worker and reviewer starts, so an agent shows the dialog only when that write fails. It then waits until someone accepts the dialog. [docs/claude-trust.md](docs/claude-trust.md) explains the rules and which folders sfy trusts.
 
-`bin/lagom-trust` handles the dialog for the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. It has two parts: commands that mark folders as trusted before an agent starts, and commands that find and accept a dialog that already shows.
+`bin/lagom-trust` works on the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. It has two parts: commands that mark folders as trusted, and commands that find and accept a dialog that already shows. With tmux, `lagom-trust pending` and `accept` do not yet find the agents of a lagom factory, because the agent names they read lack the factory prefix. There, [attach to the agent's session](#your-first-task) instead.
 
 ### Mark folders as trusted
 
-Trust is a security choice. A trusted folder can run hooks, MCP servers and settings from its `.claude` folder without a question. Nothing in lagom-factory runs these commands for you. Run them only for repos whose content you trust.
+Trust is a security choice. A trusted folder can run hooks, MCP servers and settings from its `.claude` folder without a question. sfy trusts the repo of each task without asking, so give a factory only repos whose content you trust. You normally need neither command below, and nothing in lagom-factory runs them for you.
 
 - `lagom-trust sync [--config FILE]` marks every folder of the factory: the repo of each task in `<sfy_home>/tasks/*/task.md`, archived ones too, each git repo under `<sfy_home>/repos`, the main checkout of each worktree under `<sfy_home>/work`, and `<sfy_home>/work` itself. It skips a task's repo path that no longer exists, with a note on stderr. It also skips a folder whose git links do not match its repo, with the note `lagom-trust: skipped <dir>: its git link does not match its repo`, and marks the other folders.
 - `lagom-trust add REPO [--config FILE]` marks one repo. For a worktree it marks the main checkout. For a folder outside git, a submodule or a bare repo it marks the folder. It refuses a folder whose git links do not match its repo.
