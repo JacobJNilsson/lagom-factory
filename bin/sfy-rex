@@ -103,13 +103,15 @@ agents_session() {
 }
 
 # shared_place sets $session, $window and $label to the place of a lead or a
-# task in the shared sessions, from what parse set. It returns 1 for the sfy
-# process, which has no shared place.
+# task in the shared sessions, from what parse set. A lead's label holds the
+# factory, so the operator can tell the lead tabs apart. $old_label is the
+# label that leads had before that, and is empty for a task. It returns 1 for
+# the sfy process, which has no shared place.
 shared_place() {
 	case $kind in
 	serve) return 1 ;;
-	lead) session=leads window=$factory label=lead ;;
-	*) session=tasks window=$factory/$agent label=$agent ;;
+	lead) session=leads window=$factory label="$factory lead" old_label=lead ;;
+	*) session=tasks window=$factory/$agent label=$agent old_label= ;;
 	esac
 }
 
@@ -129,7 +131,7 @@ locate() {
 	session) scope_args="-s $1" && return 0 ;;
 	esac
 	if [ -n "$factory" ] && shared_place; then
-		id=$(find_block "$session" "$window" "$label")
+		id=$(find_block "$session" "$window" "$label" "$old_label")
 		rc=$?
 		[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
 		[ $rc -eq 1 ] || return 2
@@ -156,8 +158,9 @@ must_locate() {
 	[ $rc -eq 0 ] || exit $rc
 }
 
-# find_block SESSION WINDOW LABEL prints the id of the block labelled LABEL in
-# WINDOW. When no block has the label and the window holds one block, it prints
+# find_block SESSION WINDOW LABEL [OLD] prints the id of the block labelled
+# LABEL in WINDOW. When none has it, it takes the block labelled OLD, the label
+# of an older start. When neither exists and the window holds one block, it prints
 # that block's id, because a window from an older start has no label. It
 # returns 1 when the window or the session is missing. It returns 2 with a
 # message when it cannot pick one pane, so no key reaches the operator's own
@@ -173,7 +176,7 @@ find_block() {
 	# The reader takes a label that directly follows a block_id, the order
 	# that rex prints. A block without such a label still counts toward the
 	# number of blocks, so a one-block window works if Rex changes its JSON.
-	printf '%s\n' "$out" | awk -v want="$3" '{ s = s $0 } END {
+	printf '%s\n' "$out" | awk -v want="$3" -v old="$4" '{ s = s $0 } END {
 		id = "\"block_id\"[ \t]*:[ \t]*\"[^\"]*\""
 		label = "^[ \t]*,[ \t]*\"label\"[ \t]*:[ \t]*\"[^\"]*\""
 		n = 0
@@ -188,9 +191,11 @@ find_block() {
 				sub(/"$/, "", l)
 				sub(/.*"/, "", l)
 				if (l == want) found = b
+				else if (old != "" && l == old) oldfound = b
 			}
 		}
 		if (found != "") print found
+		else if (oldfound != "") print oldfound
 		else if (n == 1) print first
 		else exit 1
 	}' && return
@@ -226,7 +231,7 @@ open_window() {
 	s=$1 w=$2 label=$3 dir=$4
 	shift 4
 	ensure_session "$s" "$dir"
-	id=$(find_block "$s" "$w" "$label")
+	id=$(find_block "$s" "$w" "$label" "$old_label")
 	rc=$?
 	[ $rc -le 1 ] || exit 2
 	if [ $rc -eq 0 ]; then
