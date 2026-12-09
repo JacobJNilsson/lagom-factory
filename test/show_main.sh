@@ -17,7 +17,10 @@ case "$*" in
   *"block ls "*)
     echo "$*" >> "$LS_CALLS"
     [ -z "${LS_FAIL:-}" ] || { echo "rex block ls --json requires one session. Pass -s SESSION" >&2; exit 2; }
-    cat "$LS_JSON" ;;
+    case "$*" in
+      *" -w "*) w=${*#* -w }; cat "$LEADS/${w%% *}.json" ;;
+      *) cat "$LS_JSON" ;;
+    esac ;;
   *) echo "$*" >> "$CALLS" ;;
 esac
 STUB
@@ -40,6 +43,16 @@ JSON
 panes=$here/block-ls.json
 nopanes=$tmp/no-panes.json
 
+# Two lead windows in leads. Window app holds only its lead's pane. Window web
+# also holds both labels, so its panes must not hide app's.
+mkdir "$tmp/leads"
+cat > "$tmp/leads/app.json" <<'JSON'
+{"blocks":[{"block_id":"block:aaaa","label":"lead","placement":"placed"}]}
+JSON
+cat > "$tmp/leads/web.json" <<'JSON'
+{"blocks":[{"block_id":"block:bbbb","label":"lead"},{"block_id":"block:cccc","label":"sfy-notes"},{"block_id":"block:dddd","label":"sfy-status"}]}
+JSON
+
 fail=0
 # check DESCRIPTION EXPECTED-CALLS EXPECTED-LS-CALLS JSON [ENV=VALUE...]
 check() {
@@ -49,7 +62,7 @@ check() {
   : > "$tmp/calls"
   : > "$tmp/ls"
   env -u REX_BLOCK -u REX_SESSION -u SFY_HOME HOME="$tmp/home" PATH="$tmp/bin:$PATH" \
-    CALLS="$tmp/calls" LS_JSON="$json" LS_CALLS="$tmp/ls" "$@" sh "$script" show-main ${arg:+"$arg"} || rc=$?
+    CALLS="$tmp/calls" LEADS="$tmp/leads" LS_JSON="$json" LS_CALLS="$tmp/ls" "$@" sh "$script" show-main $arg || rc=$?
   got=$(cat "$tmp/calls")
   gotls=$(cat "$tmp/ls")
   if [ "$got" = "$want" ] && [ "$gotls" = "$wantls" ]; then echo "ok   $desc"; else
@@ -93,6 +106,23 @@ check "no viewer, redraw loop" "split -b b1 --split=above --focus=false --label 
 split -b b1 --split=right --focus=false --label sfy-notes -- $loop /s/notes.md" "$ls_b" \
   "$nopanes" HOME="$tmp/bare" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 check "no viewer, panes exist, no second pair" "" "$ls_b" "$panes" HOME="$tmp/bare" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
+
+# A lead in leads gets its panes split from its own block. The label check
+# reads only its own window.
+ls_app="--autostart=false block ls -s leads -w app --json"
+ls_web="--autostart=false block ls -s leads -w web --json"
+ARG="/f/app app-lead"
+check "lead in leads, own window" "split -b block:aaaa --split=above --focus=false --label sfy-status -- $v /f/app/status.md
+split -b block:aaaa --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" "$ls_app
+$ls_app" "$nopanes" SFY_HOME=/f/app REX_SESSION=session:1
+ARG="/f/web web-lead"
+check "second lead window with both labels gets no panes" "" "$ls_web
+$ls_web" "$nopanes" SFY_HOME=/f/web REX_SESSION=session:1
+ARG="/f/app block:b1"
+check "address as name keeps the old path" "split -b b1 --split=above --focus=false --label sfy-status -- $v /f/app/status.md
+split -b b1 --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" "$ls_b" \
+  "$nopanes" SFY_HOME=/f/app REX_BLOCK=b1 REX_SESSION=session:1
+ARG=
 
 # block ls must never list all sessions (-A), and a failure opens no panes.
 grep -q -- ' -A' "$tmp/ls" && { echo "FAIL block ls uses -A"; fail=1; }
