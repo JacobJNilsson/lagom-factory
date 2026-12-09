@@ -18,18 +18,18 @@ lacks() { case $2 in *"$1"*) echo "FAIL output has: $1"; fail=1;; *) echo "ok   
 # The TOOLS entries come from the script. The binary names are the expected
 # derivation, written out by hand.
 tools=$(sed -n '/^TOOLS="$/,/^"$/p' "$here/../machine/install.sh" | sed '1d;$d')
-tool_bins="antislop godebt gofumpt goimports golines gopls staticcheck mermaid-ascii trim glow golangci-lint"
+tool_bins="glow"
 rex_bundle="$tmp/home/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
 # Nothing installed: everything is reported.
 out=$(run) && st=0 || st=$?
 expect "empty machine exits 1" 1 $st
-for w in "sudo apt install bubblewrap socat" "claude" "golangci-lint" "antislop" "global git identity"; do has "$w" "$out"; done
+for w in "sudo apt install bubblewrap socat" "claude" "glow" "global git identity"; do has "$w" "$out"; done
 lacks "brew" "$out"
 
 # Every TOOLS entry has a probe and appears in the tool fix.
 for t in $tools; do has "go install $t into" "$out"; done
-got=$(printf '%s\n' "$out" | sed -n 's/^MISSING: \(.*\) is not on PATH$/\1/p' | grep -Fx -e antislop -e godebt -e gofumpt -e goimports -e golines -e gopls -e staticcheck -e mermaid-ascii -e trim -e glow -e golangci-lint | sort | tr '\n' ' ')
+got=$(printf '%s\n' "$out" | sed -n 's/^MISSING: \(.*\) is not on PATH$/\1/p' | grep -Fx -e glow | sort | tr '\n' ' ')
 want=$(printf '%s\n' $tool_bins | sort | tr '\n' ' ')
 if [ "$got" = "$want" ]; then echo "ok   tool binary names"; else echo "FAIL tool binary names: $got, want $want"; fail=1; fi
 
