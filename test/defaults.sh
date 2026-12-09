@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks the lagom defaults: every link resolves, both writing.md links reach
 # the shared file, the worker and reviewer prompts name the merge-risk section,
-# and no file uses a name that sfy dropped.
+# no file uses a name that sfy dropped, and the lead may run the gh commands
+# of the pull request flow except gh pr merge.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -52,5 +53,8 @@ for kind in worker reviewer; do
 		fail "the $kind table in defaults/config.toml sets Code Mode"
 	fi
 done
+
+lead_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.lead]") } in_rules' "$repo/defaults/config.toml")
+printf '%s\n' "$lead_rules" | grep -Fxq 'allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]' || fail "[session_rules.lead] in defaults/config.toml does not allow exactly the gh pr list, view, checks and update-branch commands"
 
 echo "ok"
