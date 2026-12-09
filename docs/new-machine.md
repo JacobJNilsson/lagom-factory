@@ -33,10 +33,10 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
 
 4. Install Go 1.26 or newer from [go.dev](https://go.dev/dl/) into `/usr/local/go`. Install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), which puts `claude` in `~/.local/bin`, then run `claude` once to log in.
 
-5. Install a terminal tool. Use tmux for the shortest path, or Rex if you have it.
+5. Install a terminal tool. Use tmux.
 
    - tmux: `sudo apt install tmux`. Then follow [No Rex? Use tmux](../README.md#no-rex-use-tmux) in the README.
-   - Rex: install the app and link its CLI to `/usr/local/bin/rex`.
+   - Rex: only if you already have it. Link its CLI to `/usr/local/bin/rex`.
 
 6. Install sfy 0.19.0 or newer, which lfy needs. Download the amd64 or arm64 tarball from the [simple-factory releases](https://github.com/JacobJNilsson/simple-factory/releases) and put `sfy` in `~/.local/bin`. Link it once with sudo. Later updates with `sfy restart --update` replace the binary and need no sudo.
 
@@ -99,7 +99,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
    brew install git gh go jq tmux
    ```
 
-   Leave out `tmux` if you use Rex. The sandbox uses Seatbelt, so you need neither bubblewrap, socat nor the AppArmor profile. `machine/install.sh --check` skips them on macOS.
+   The sandbox uses Seatbelt, so you need neither bubblewrap, socat nor the AppArmor profile. `machine/install.sh --check` skips them on macOS.
 
 2. Clone lagom-factory. Keep the folder, because the commands that the install links point into it. Run every later command of this list from that folder.
 
@@ -110,7 +110,7 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
 
 3. Install [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), then run `claude` once to log in.
 
-4. Install a terminal tool. With tmux, follow [No Rex? Use tmux](../README.md#no-rex-use-tmux). Rex runs as an app, and `bin/sfy-rex` finds its CLI inside the app bundle when `rex` is not on the `PATH`.
+4. Install a terminal tool. Use tmux and follow [No Rex? Use tmux](../README.md#no-rex-use-tmux). Rex: only if you already have it. `bin/sfy-rex` finds its CLI inside the app bundle when `rex` is not on the `PATH`.
 
 5. Install sfy 0.19.0 or newer, which lfy needs.
 
