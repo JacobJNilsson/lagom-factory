@@ -24,3 +24,7 @@ includeCoAuthoredBy = false
 [session_settings.reviewer]
 preferredNotifChannel = "notifications_disabled"
 includeCoAuthoredBy = false
+
+# The lead runs these gh commands in the pull request flow without a prompt.
+[session_rules.lead]
+allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]
