@@ -2,11 +2,11 @@ multiplexer = "rex"
 
 # Every worker and reviewer of every factory is a window in the Rex session
 # tasks. Its window is <factory>/<agent>, such as work/worker-t3, and bin/sfy-rex
-# takes the factory from SFY_HOME. A worker that started before tasks existed
-# keeps its window in the old session <prefix>agents until it ends.
-# The lead and the sfy process (<prefix>lead and <prefix>sfy) keep their own
-# sessions. bin/sfy-rex tells them apart by name. It also accepts the old name
-# <prefix>main for the lead.
+# takes the factory from SFY_HOME. Every lead is a window <factory> in the
+# session leads. An agent that started before these sessions existed stays in
+# its old place until it ends: <prefix>agents for a worker, <prefix>lead for a
+# lead. The sfy process keeps its own session, <prefix>sfy. bin/sfy-rex tells
+# them apart by name. It also accepts the old name <prefix>main for the lead.
 # sfy also passes the lead's address (from whoami) as the name in send, alive
 # and stop. It is the lead's pane, block:<uuid>, and stop closes only that
 # pane. Without $REX_BLOCK it is the session, session:<uuid>, and stop kills
