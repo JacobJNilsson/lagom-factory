@@ -18,12 +18,17 @@ fail() {
 	exit 1
 }
 
-# The fake sfy prints $VERSION for --version and $FOLDER for factory-folder. It
-# records each other call and the name prefix it got.
+# The fake sfy prints $FEATURES for features, or exits 2 when FEATURES is unset
+# and NO_FEATURES is set. It prints $FOLDER for factory-folder. It records each
+# other call and the name prefix it got.
 cat >"$tmp/bin/sfy" <<'STUB'
 #!/bin/sh
-if [ "${1:-}" = --version ]; then
-	echo "${VERSION:-0.19.0}"
+if [ "${1:-}" = features ]; then
+	if [ -n "${NO_FEATURES:-}" ]; then
+		echo "sfy: unknown command features" >&2
+		exit 2
+	fi
+	printf '%s\n' ${FEATURES-bases}
 	exit 0
 fi
 echo "$* prefix=${SFY_NAME_PREFIX:-}" >>"$CALLS"
@@ -96,22 +101,21 @@ run status --all >/dev/null
 SFY_HOME="$tmp/home/.sfy/factories/x" CALLS="$tmp/calls" FOLDER="$folder" HOME="$tmp/home" PATH="$tmp/bin:$PATH" lfy up >/dev/null
 [ "$(cat "$tmp/calls")" = "up prefix=lfy-" ] || fail "calls with SFY_HOME: $(cat "$tmp/calls")"
 
-# sfy older than 0.19.0 reads no bases file, so lfy stops before it changes the
-# factory folder.
+# An sfy without the bases feature reads no bases file, so lfy stops before it
+# changes the factory folder.
 folder=$tmp/home/.sfy/factories/lfy-old
 mkdir -p "$folder"
 ln -s "$repo/defaults/config.toml" "$folder/config.toml"
-for version in 0.18.9 0.9.0 dev; do
+for case in "NO_FEATURES=1" "FEATURES=factories-json" "FEATURES="; do
 	rc=0
-	VERSION=$version run up >"$tmp/old.out" 2>&1 || rc=$?
-	[ "$rc" -eq 1 ] || fail "exit code with sfy $version is $rc"
-	grep -qF "lfy: sfy 0.19.0 or newer is required, found $version" "$tmp/old.out" || fail "error with sfy $version: $(cat "$tmp/old.out")"
-	[ ! -s "$tmp/calls" ] || fail "calls with sfy $version: $(cat "$tmp/calls")"
-	[ "$(ls "$folder")" = config.toml ] || fail "sfy $version changed the folder: $(ls "$folder")"
+	: >"$tmp/calls"
+	env "$case" CALLS="$tmp/calls" FOLDER="$folder" HOME="$tmp/home" PATH="$tmp/bin:$PATH" lfy up >"$tmp/old.out" 2>&1 || rc=$?
+	[ "$rc" -eq 1 ] || fail "exit code with $case is $rc"
+	grep -qF "lfy: this sfy is too old, because it lacks the feature bases" "$tmp/old.out" || fail "error with $case: $(cat "$tmp/old.out")"
+	[ ! -s "$tmp/calls" ] || fail "calls with $case: $(cat "$tmp/calls")"
+	[ "$(ls "$folder")" = config.toml ] || fail "$case changed the folder: $(ls "$folder")"
 done
-for version in 0.19.0 0.20.1 1.0.0; do
-	VERSION=$version run up >/dev/null || fail "lfy refused sfy $version"
-done
+(FEATURES="bases factories-json" run up >/dev/null) || fail "lfy refused an sfy with the feature bases"
 
 # The home folder's .sfy fails and gets no bases file.
 bad=$tmp/bad

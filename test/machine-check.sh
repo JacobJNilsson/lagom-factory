@@ -76,7 +76,7 @@ for t in sfy jq; do
 done
 
 # The sfy version row. Each part compares as a number, so 0.9.0 is older than
-# 0.19.0. A dev build fails, because bin/lfy refuses it.
+# 0.19.0. A dev build fails, because it is not a number.
 for v in 0.9.0 0.18.9 dev; do
   out=$(SFY_VERSION=$v run) && st=0 || st=$?
   expect "sfy $v exits 1" 1 $st
