@@ -130,7 +130,7 @@ Everything else works the same: prompts, branch names, the pull request flow, pl
 
 A `git pull` in the clone changes the prompts of every lagom factory at its next `lfy restart`. The new rules apply to each agent that starts after it. `sfy restart --update` updates sfy only.
 
-lfy needs sfy 0.23.0 or newer, the first release that reports its features and reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests only for sfy 0.19.0 or newer, so it still accepts 0.19 to 0.22.
+lfy needs sfy 0.23.0 or newer, the first release that reports its features and reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` asks sfy for the feature `bases` and reports a missing feature.
 
 `main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `lfy restart`. Run `git checkout main` to follow `main` again.
 

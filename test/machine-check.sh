@@ -40,7 +40,10 @@ has "Install it with brew install glow" "$out"
 # Everything present and healthy. gh sees the workflow scope only in the
 # checked home. glow is optional, so it stays absent for now.
 for t in bwrap socat rex claude jq; do fake $t; done
-fake sfy 'echo "${SFY_VERSION-0.19.0}"'
+# The fake sfy lists the names in SFY_FEATURES, one per line. When the variable
+# is empty, it behaves like an sfy that does not know the features command.
+fake sfy '[ "$1" = features ] && [ -n "${SFY_FEATURES-bases}" ] || exit 1
+echo "${SFY_FEATURES-bases}"'
 # The fake rex logs its arguments. By default it accepts every config file
 # and lists the Claude resume rule as removed. OLD_REX makes it reject every
 # file, like a Rex without resume rules. REX_OUT replaces its output.
@@ -71,24 +74,23 @@ for t in sfy jq; do
   out=$(run) && st=0 || st=$?
   expect "no $t exits 1" 1 $st
   has "MISSING: $t is not on PATH" "$out"
-  lacks "sfy is older" "$out"
+  lacks "sfy lacks the feature" "$out"
   mv "$tmp/saved" "$tmp/bin/$t"
 done
 
-# The sfy version row. Each part compares as a number, so 0.9.0 is older than
-# 0.19.0. A dev build fails, because it is not a number.
-for v in 0.9.0 0.18.9 dev; do
-  out=$(SFY_VERSION=$v run) && st=0 || st=$?
-  expect "sfy $v exits 1" 1 $st
-  has "MISSING: sfy is older than 0.19.0" "$out"
+# The sfy feature row. An sfy that does not know the features command prints
+# nothing on stdout, and an sfy without the feature bases lists other names.
+for f in "" "factories-json"; do
+  out=$(SFY_FEATURES=$f run) && st=0 || st=$?
+  expect "sfy with features '$f' exits 1" 1 $st
+  has "MISSING: sfy lacks the feature bases" "$out"
   has "fix: sfy restart --update" "$out"
 done
-for v in 0.19.0 v0.19.0 0.20.1 1.0.0; do
-  out=$(SFY_VERSION=$v run) && st=0 || st=$?
-  expect "sfy $v exits 0" 0 $st
-done
-out=$(SFY_VERSION=0.18.9 CHECK_OS=Darwin run) && st=0 || st=$?
+out=$(SFY_FEATURES=factories-json CHECK_OS=Darwin run) && st=0 || st=$?
 has "fix: brew upgrade sfy" "$out"
+out=$(SFY_FEATURES="bases
+factories-json" run) && st=0 || st=$?
+expect "sfy with the feature bases exits 0" 0 $st
 
 # The Rex resume row. A Rex without resume rules passes with a note. A Rex
 # that keeps the Claude rule fails on both OSes, and the tmux check skips it.
