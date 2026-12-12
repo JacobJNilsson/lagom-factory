@@ -99,18 +99,16 @@ need_home() {
 	[ -d "$SFY_HOME" ] || die $EX_USAGE "no folder $SFY_HOME"
 }
 
-# agents prints the workers and reviewers of the factory, one per line. sfy
-# keeps one folder per agent session in $SFY_HOME/sessions. The main agent and
-# the sfy process are left out, because their panes are the operator's own.
+# agents prints the workers and reviewers of the factory, one per line. They
+# are the agents of the tasks in $SFY_HOME/status.json, which sfy lists as a
+# file that outside programs may read. Archived tasks are not in the file. A
+# missing file, or one with another version, gives no agents and one line on
+# stderr. The main agent and the sfy process are never listed, because their
+# panes are the operator's own.
 agents() {
-	for d in "$SFY_HOME"/sessions/*/; do
-		[ -d "$d" ] || continue
-		# Parameter expansion instead of basename, because a factory can
-		# hold a thousand folders and each basename call is a fork.
-		d=${d%/}
-		a=${d##*/}
-		case $a in *worker-* | *review-*) printf '%s\n' "$a" ;; esac
-	done
+	jq -r 'if .version == 1 then [.tasks[].agents[]] | sort | .[] else error("version") end' "$SFY_HOME/status.json" 2>/dev/null ||
+		echo "lagom-trust: no agents, $SFY_HOME/status.json is missing or has another version" >&2
+	return 0
 }
 
 # sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
