@@ -10,7 +10,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
 - [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust add` and `lagom-trust sync` need. The pull request flow needs `gh`.
-- [sfy](https://github.com/JacobJNilsson/simple-factory) 0.19.0 or newer, the core that lagom-factory configures.
+- [sfy](https://github.com/JacobJNilsson/simple-factory) 0.23.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
 - The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). `machine/install.sh` clones and links them for you.
@@ -130,7 +130,7 @@ Everything else works the same: prompts, branch names, the pull request flow, pl
 
 A `git pull` in the clone changes the prompts of every lagom factory at its next `lfy restart`. The new rules apply to each agent that starts after it. `sfy restart --update` updates sfy only.
 
-lfy needs sfy 0.19.0 or newer, the first release that reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests the version.
+lfy needs sfy 0.23.0 or newer, the first release that reports its features and reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` tests only for sfy 0.19.0 or newer, so it still accepts 0.19 to 0.22.
 
 `main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `lfy restart`. Run `git checkout main` to follow `main` again.
 

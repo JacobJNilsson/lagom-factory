@@ -4,8 +4,8 @@
 # lfy gives its factories the name prefix lfy-, so a lagom factory and a plain
 # sfy factory of one working folder get distinct factory folders. Before it
 # starts, restarts or registers a factory (or runs bare), lfy creates the
-# factory folder and adds defaults/ to its bases file, which needs sfy 0.19.0 or
-# newer. A second run changes nothing, and a git pull in this clone updates
+# factory folder and adds defaults/ to its bases file, which needs an sfy with the
+# feature bases. A second run changes nothing, and a git pull in this clone updates
 # every lfy factory.
 #
 # Usage: lfy [sfy arguments]
@@ -36,14 +36,10 @@ if [ -z "${SFY_HOME:-}" ]; then
 	case "${1:-}" in
 	"" | up | restart | register)
 		# An older sfy ignores the bases file and would start without defaults/.
-		version=$(sfy --version)
-		case "$version" in
-		0.19.* | 0.[2-9][0-9].* | [1-9]*.*) ;;
-		*)
-			echo "lfy: sfy 0.19.0 or newer is required, found $version. Update sfy first." >&2
+		if ! sfy features 2>/dev/null | grep -qx bases; then
+			echo "lfy: this sfy is too old, because it lacks the feature bases. Update sfy first." >&2
 			exit 1
-			;;
-		esac
+		fi
 		folder=$(sfy factory-folder --create)
 		if [ "$folder" = "$HOME/.sfy" ]; then
 			echo "lfy: the factory folder is $folder, which holds machine settings only" >&2
