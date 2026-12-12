@@ -14,6 +14,12 @@
 #   sfy-rex which
 #   sfy-rex show-main [HOME [NAME]]
 #
+# Each subcommand takes the flags --factory F --agent A --kind K before its
+# other arguments. sfy passes them, and they replace the script's own reading
+# of NAME. K is lead, worker, reviewer or process. target and panes take
+# --prefix P instead, and then each NAME is a task. Without the flags, or with
+# the text {factory} that an old sfy leaves, the script reads NAME as before.
+#
 # target and panes serve lagom-trust, so that only this script knows where a
 # pane lives. target prints the rex flags that select NAME's pane. panes
 # prints each task NAME that has a window, in tasks or in its old session.
@@ -72,6 +78,14 @@ read_home() {
 # keeps the old rules: lead is lead, main, *-lead or *-main, and serve is sfy
 # or *-sfy.
 parse() {
+	if [ "$flags" = prefix ]; then
+		agent=${1#"$prefix"} kind=task
+		return 0
+	fi
+	if [ "$flags" = names ]; then
+		parse_flags "$1"
+		return 0
+	fi
 	agent=${1#"$prefix"}
 	case $1 in
 	block:*) kind=block ;;
@@ -87,6 +101,54 @@ parse() {
 		*-lead | *-main) kind=lead ;;
 		*-sfy) kind=serve ;;
 		esac
+		;;
+	esac
+}
+
+# read_flags ARGS... reads the leading --factory, --agent, --kind and --prefix
+# flags that sfy passes. It sets $flags to names, prefix or none, and $shifted
+# to the number of words that the flags use. An old sfy leaves the text
+# {factory}, {agent} and {kind} in the command line, which counts as none.
+read_flags() {
+	flags=none shifted=0
+	f_factory='' f_agent='' f_kind='' f_prefix=''
+	while [ $# -ge 2 ]; do
+		case $1 in
+		--factory) f_factory=$2 ;;
+		--agent) f_agent=$2 ;;
+		--kind) f_kind=$2 ;;
+		--prefix) f_prefix=$2 flags=prefix ;;
+		*) break ;;
+		esac
+		shifted=$((shifted + 2))
+		shift 2
+	done
+	if [ -n "$f_agent" ]; then
+		case $f_factory$f_agent$f_kind in
+		*'{'*) ;;
+		*) flags=names ;;
+		esac
+	fi
+	[ "$flags" != prefix ] || prefix=$f_prefix factory=${f_prefix%-}
+	[ "$flags" != prefix ] || [ -n "$factory" ] || factory=sfy
+}
+
+# parse_flags NAME sets $agent, $kind, $prefix and $factory from the flags. The
+# prefix is NAME without its ending agent. An address keeps its own kind.
+parse_flags() {
+	agent=$f_agent
+	case $1 in
+	block:*) kind=block prefix= factory=$f_factory ;;
+	session:*) kind=session prefix= factory=$f_factory ;;
+	*)
+		case $f_kind in
+		lead) kind=lead ;;
+		process) kind=serve ;;
+		*) kind=task ;;
+		esac
+		prefix=${1%"$agent"}
+		factory=$f_factory
+		[ -n "$prefix" ] || factory=sfy
 		;;
 	esac
 }
@@ -473,12 +535,15 @@ usage() {
 	exit 64
 }
 
+flags=none
 read_home
 # With SFY_REX_SOURCE set, a test sources this file to call its functions.
 [ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
+read_flags "$@"
+shift $shifted
 case $cmd in
 whoami)
 	printf '%s' "${REX_BLOCK:-${REX_SESSION:-}}"

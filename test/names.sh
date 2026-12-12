@@ -44,6 +44,18 @@ fail=0
 run() {
   desc=$1 want=$2 wantrc=$3
   shift 3
+  if [ -n "${WITH_FLAGS:-}" ]; then
+    desc="$desc (with flags)"
+    sub=$1
+    shift
+    case $sub in
+    target) set -- target --prefix "$(prefix_of)" "$@" ;;
+    panes) # Every name is a task, so the lead is not a name to give.
+      p=$(prefix_of)
+      set -- panes --prefix "$p" $(printf '%s\n' "$@" | grep -vx "${p}lead") ;;
+    *) name=$1; shift; set -- "$sub" $(flags_for "$name") "$name" "$@" ;;
+    esac
+  fi
   : > "$tmp/calls"
   rc=0
   CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" PANES="$tmp/panes" \
@@ -63,9 +75,39 @@ expect_out() {
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got '$got'"; fail=1; fi
 }
 
+# prefix_of prints the prefix that sfy gives the factory of $SFY_HOME.
+prefix_of() {
+  base=${SFY_HOME##*/}
+  [ "${SFY_HOME%/.sfy}" != "$SFY_HOME" ] || printf '%s-' "$base"
+}
+
+# flags_for NAME prints the flags that sfy passes for the agent NAME of $SFY_HOME.
+flags_for() {
+  case $1 in
+  block:* | session:*) echo "--factory x --agent lead --kind lead"; return ;;
+  esac
+  p=$(prefix_of)
+  a=${1#"$p"}
+  case $a in
+  lead | main) k=lead ;;
+  sfy) k=process ;;
+  review-*) k=reviewer ;;
+  *) k=worker ;;
+  esac
+  f=${p%-}
+  echo "--factory ${f:-default} --agent $a --kind $k"
+}
+
 live=$(cat "$here/process-live.json")
 dead=$(cat "$here/process-dead.json")
 missing=$(cat "$here/process-missing.txt")
+a=session:01a1e3e3-ebe3-7271-80b2-45819d15a708
+b=block:02b2f4f4-fcf4-8382-91c3-56920e26b819
+
+# A second run of this file passes the flags of sfy to every case that has a
+# state folder. Its calls to rex must equal those of the first run. The cases
+# before the shared sessions have no state folder, so only the first run has them.
+if [ -z "${WITH_FLAGS:-}" ]; then
 
 for n in lead main sfy acme-lead work-main work-sfy; do
   run "start $n" "new $n -c /work/d --keep-open -- echo hi" 0 start $n /work/d echo hi
@@ -100,7 +142,6 @@ window new -s demo-agents demo-worker-t1 -c /work/d --keep-open --focus=false --
 
 # sfy passes the lead as a session address. Send, alive and stop treat it
 # as a session. Start never gets it, so start treats it as a worker name.
-a=session:01a1e3e3-ebe3-7271-80b2-45819d15a708
 run "send $a" "send -s $a -- hello
 send-key -s $a enter" 0 send $a hello
 BLOCK_OUT=$live run "alive $a" "--autostart=false block call -s $a process" 0 alive $a
@@ -126,7 +167,6 @@ if [ "$rc" = 1 ] && [ "$err" = "sfy-rex stop: $a holds other panes, so stop leav
 # sfy passes the lead as a pane address when whoami saw $REX_BLOCK. Send and
 # alive reach that pane with -b, whatever pane the operator focuses. Stop
 # closes only that pane and never kills the session that holds it.
-b=block:02b2f4f4-fcf4-8382-91c3-56920e26b819
 run "send $b" "send -b $b -- hello
 send-key -b $b enter" 0 send $b hello
 BLOCK_OUT=$live run "alive $b" "--autostart=false block call -b $b process" 0 alive $b
@@ -190,6 +230,7 @@ WINDOW_LS_OUT=$ls_json WINDOW_LS_RC=3 run "panes when the session is missing" \
 expect_out "panes prints nothing when the listing fails" ""
 run "panes without names" "" 0 panes
 expect_out "panes without names prints nothing" ""
+fi
 
 # --- The shared session tasks
 #
@@ -349,8 +390,11 @@ send-key -b $pane enter" 0 send "$n" hello
 --autostart=false send-key -b $pane escape" 0 escape "$n"
   BLOCK_OUT=$live run "alive $n reads the lead's pane" "$look
 --autostart=false block call -b $pane process" 0 alive "$n"
-  run "target $n" "$look" 0 target "$n"
-  expect_out "target $n names leads" "-s leads -b $pane"
+  # lagom-trust asks for the panes of tasks only, so the flags run skips this.
+  if [ -z "${WITH_FLAGS:-}" ]; then
+    run "target $n" "$look" 0 target "$n"
+    expect_out "target $n names leads" "-s leads -b $pane"
+  fi
   run "stop $n closes only its window" "$look
 --autostart=false window close -s leads $w" 0 stop "$n"
 
@@ -389,6 +433,33 @@ send-key -b $b enter" 0 send $b hello
 run "send $a skips leads" "send -s $a -- hello
 send-key -s $a enter" 0 send $a hello
 unset SFY_HOME
+
+[ -z "${WITH_FLAGS:-}" ] || exit $fail
+
+# --- The flags that sfy passes
+#
+# An old sfy leaves the text {factory} in the command line. The script then
+# reads the name as before. A custom session name is a task, and the default
+# factory has no prefix, so its window factory is sfy.
+rm -rf "$tmp/panes"
+mkdir -p "$tmp/panes/tasks/acme" "$tmp/panes/tasks/sfy"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/acme/worker-t530"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/sfy/worker-t1"
+export SFY_HOME="$tmp/factories/acme"
+run "send with the placeholders of an old sfy" "--autostart=false block ls -s tasks -w acme/worker-t530 --json
+send -b $id -- hello
+send-key -b $id enter" 0 send --factory '{factory}' --agent '{agent}' --kind '{kind}' acme-worker-t530 hello
+look="--autostart=false block ls -s tasks -w acme/loader-t4 --json"
+run "start puts the custom session loader-t4 in tasks" "window ls -s tasks
+$look
+window new -s tasks acme/loader-t4 -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s tasks $id loader-t4" 0 start --factory acme --agent loader-t4 --kind worker acme-loader-t4 /work/d echo hi
+export SFY_HOME="$tmp/home/.sfy"
+BLOCK_OUT=$live run "alive worker-t1 in the default factory" "--autostart=false block ls -s tasks -w sfy/worker-t1 --json
+--autostart=false block call -b $id process" 0 alive --factory default --agent worker-t1 --kind worker worker-t1
+unset SFY_HOME
+WITH_FLAGS=1 sh "$0" || fail=1
 
 # whoami prints the pane when Rex sets $REX_BLOCK, else the session, else
 # nothing. It needs no rex.
