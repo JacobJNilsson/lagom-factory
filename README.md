@@ -285,7 +285,7 @@ Both commands set `projects.<folder>.hasTrustDialogAccepted` to `true` in Claude
 
 ### Accept a dialog that shows
 
-A web UI or a script can call these two commands. Both find the agents of the factory from the folders in `<sfy_home>/sessions` and look only at names that hold `worker-` or `review-`. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then `multiplexer` in `<sfy_home>/config.toml`, then in `~/.sfy/config.toml`, and default to `rex`.
+A web UI or a script can call these two commands. Both find the agents of the factory in the `agents` of each task in `<sfy_home>/status.json`, which needs `jq`. Archived tasks are not in that file, so their agents are left out. A missing file, or one with another `version` than 1, gives no agents and one line on stderr. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then `multiplexer` in `<sfy_home>/config.toml`, then in `~/.sfy/config.toml`, and default to `rex`.
 
 With Rex, the commands ask `bin/sfy-rex` where an agent's pane is, so they keep no rule of their own. `sfy-rex target AGENT` prints the rex flags that select the pane. For a task with a window in `tasks`, they are `-s tasks -b <block-id>`. For a task without one, they name its old window, `-s <prefix>agents -w <prefix><agent>`. The commands capture the pane with `rex capture <flags> --unwrap --trim`. With tmux, the pane is the active pane of the tmux session named after the agent, captured with `tmux capture-pane -p -J`.
 
