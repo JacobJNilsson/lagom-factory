@@ -9,7 +9,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 ### Prerequisites
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
-- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust add` and `lagom-trust sync` need. The pull request flow needs `gh`.
+- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust pending`, `accept`, `add` and `sync` need. The pull request flow needs `gh`.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.23.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.

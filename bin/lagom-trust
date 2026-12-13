@@ -71,16 +71,20 @@ detect() {
 	}'
 }
 
-# multiplexer sets $mux from --multiplexer, else the multiplexer line of
-# sfy config, else rex. sfy config merges every layer (the factory folder, its
-# config.d and the .sfy folders of the walk), so lagom-trust never reads a
-# config file itself. It runs with the caller's SFY_HOME. sfy config reads
-# files only, so the call is cheap. An sfy before the release that moved the
-# env-token check to sfy config --env-tokens is still slow here.
+# multiplexer sets $mux from --multiplexer, else the multiplexer of sfy config,
+# else rex. It also sets $prefix to the factory's session prefix, and
+# $prefix_known to 1 when sfy config reported it. sfy config merges every layer
+# (the factory folder, its config.d and the .sfy folders of the walk), so
+# lagom-trust never reads a config file itself. It runs with the caller's
+# SFY_HOME. sfy config reads files only, so the call is cheap.
 multiplexer() {
-	mux=$1
-	if [ -z "$mux" ] && command -v sfy >/dev/null 2>&1; then
-		mux=$(sfy config 2>/dev/null | sed -n 's/^[[:space:]]*multiplexer[[:space:]]*=[[:space:]]*"\{0,1\}\([a-z]*\)"\{0,1\}.*/\1/p' | head -n 1) || mux=
+	mux=$1 prefix='' prefix_known=
+	if command -v sfy >/dev/null 2>&1 && cfg=$(sfy config --json 2>/dev/null) &&
+		prefix=$(printf '%s' "$cfg" | jq -er '.factory.session_prefix'); then
+		prefix_known=1
+		[ -n "$mux" ] || mux=$(printf '%s' "$cfg" | jq -r '.settings.multiplexer.value // empty')
+	else
+		prefix=
 	fi
 	mux=${mux:-rex}
 	case $mux in
@@ -112,8 +116,17 @@ agents() {
 }
 
 # sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
-# lives.
+# lives. When the prefix is known, target and panes get it as --prefix.
 sfy_rex() {
+	case $1 in
+	target | panes)
+		if [ -n "$prefix_known" ]; then
+			cmd=$1
+			shift
+			set -- "$cmd" --prefix "$prefix" "$@"
+		fi
+		;;
+	esac
 	sh "$(dirname "$0")/sfy-rex" "$@"
 }
 
