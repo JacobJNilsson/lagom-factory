@@ -31,8 +31,8 @@ chmod +x "$tmp/bin/rex"
 
 export CALLS="$tmp/calls" SESSION="$tmp/session" WINDOWS="$tmp/windows" PATH="$tmp/bin:$PATH"
 : > "$CALLS"
-SFY_HOME=$tmp/factory-a TMPDIR=$tmp/tmp-a sh "$script" start worker-a /work/d echo hi &
-SFY_HOME=$tmp/factory-b TMPDIR=$tmp/tmp-b sh "$script" start worker-b /work/d echo hi &
+TMPDIR=$tmp/tmp-a sh "$script" start --factory factory-a --agent worker-a --kind worker factory-a-worker-a /work/d echo hi &
+TMPDIR=$tmp/tmp-b sh "$script" start --factory factory-b --agent worker-b --kind worker factory-b-worker-b /work/d echo hi &
 wait
 creates=$(grep -c '^new tasks --window sfy-rex ' "$CALLS" || true)
 windows=$(grep -c '^window new -s tasks ' "$CALLS" || true)
@@ -56,7 +56,7 @@ fi
 rm -f "$SESSION"
 : > "$locks/leads-start.lock"
 begin=$(date +%s)
-SFY_HOME=$tmp/work sh "$script" start work-worker-a /work/d echo hi
+sh "$script" start --factory work --agent worker-a --kind worker work-worker-a /work/d echo hi
 took=$(($(date +%s) - begin))
 if [ "$took" -lt 5 ] && grep -q '^new tasks' "$CALLS" && [ -f "$locks/leads-start.lock" ]; then
   echo "ok   a held leads lock does not block tasks"

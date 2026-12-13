@@ -54,6 +54,9 @@ cat > "$tmp/leads/web.json" <<'JSON'
 JSON
 
 fail=0
+# The flags that sfy passes for a lead. The agent is lead, so a name such as
+# app-lead has the prefix app-.
+flags="--factory app --agent lead --kind lead"
 # check DESCRIPTION EXPECTED-CALLS EXPECTED-LS-CALLS JSON [ENV=VALUE...]
 check() {
   desc=$1 want=$2 wantls=$3 json=$4
@@ -62,7 +65,7 @@ check() {
   : > "$tmp/calls"
   : > "$tmp/ls"
   env -u REX_BLOCK -u REX_SESSION -u SFY_HOME HOME="$tmp/home" PATH="$tmp/bin:$PATH" \
-    CALLS="$tmp/calls" LEADS="$tmp/leads" LS_JSON="$json" LS_CALLS="$tmp/ls" "$@" sh "$script" show-main $arg || rc=$?
+    CALLS="$tmp/calls" LEADS="$tmp/leads" LS_JSON="$json" LS_CALLS="$tmp/ls" "$@" sh "$script" show-main $flags $arg || rc=$?
   got=$(cat "$tmp/calls")
   gotls=$(cat "$tmp/ls")
   if [ "$got" = "$want" ] && [ "$gotls" = "$wantls" ]; then echo "ok   $desc"; else
@@ -116,8 +119,10 @@ check "lead in leads, own window" "split -b block:aaaa --split=above --focus=fal
 split -b block:aaaa --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" "$ls_app
 $ls_app" "$nopanes" SFY_HOME=/f/app REX_SESSION=session:1
 ARG="/f/web web-lead"
+flags="--factory web --agent lead --kind lead"
 check "second lead window with both labels gets no panes" "" "$ls_web
 $ls_web" "$nopanes" SFY_HOME=/f/web REX_SESSION=session:1
+flags="--factory app --agent lead --kind lead"
 ARG="/f/app block:b1"
 check "address as name keeps the old path" "split -b b1 --split=above --focus=false --label sfy-status -- $v /f/app/status.md
 split -b b1 --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" "$ls_b" \
@@ -129,7 +134,7 @@ grep -q -- ' -A' "$tmp/ls" && { echo "FAIL block ls uses -A"; fail=1; }
 : > "$tmp/calls"
 rc=0
 env -u REX_BLOCK HOME=/h PATH="$tmp/bin:$PATH" SFY_HOME=/s REX_SESSION=session:1 CALLS="$tmp/calls" \
-  LS_CALLS="$tmp/ls" LS_FAIL=1 LS_JSON="$nopanes" sh "$script" show-main 2>/dev/null || rc=$?
+  LS_CALLS="$tmp/ls" LS_FAIL=1 LS_JSON="$nopanes" sh "$script" show-main $flags 2>/dev/null || rc=$?
 if [ "$rc" -ne 0 ] && [ ! -s "$tmp/calls" ]; then echo "ok   block ls fails, exit $rc, no panes"; else
   echo "FAIL block ls failure: rc=$rc calls='$(cat "$tmp/calls")'"; fail=1
 fi

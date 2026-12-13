@@ -96,6 +96,12 @@ chmod +x "$tmp/bin/rex" "$tmp/bin/tmux" "$tmp/bin/sfy"
 SFY_CONFIG_OUT=$tmp/sfy-config
 REX_LS=$screens/rex-window-ls.json
 export SFY_CONFIG_OUT REX_LS
+# config_json MULTIPLEXER PREFIX writes the sfy config --json document. A rex
+# call needs the prefix from it, so it starts with rex and no prefix.
+config_json() {
+  jq -n --arg m "$1" --arg p "$2" '{version: 1, factory: {session_prefix: $p}, settings: {max_workers: {value: 4, source: "default"}, multiplexer: {value: $m, source: "default"}}}' >"$SFY_CONFIG_OUT"
+}
+config_json rex ""
 
 # run DESCRIPTION EXPECTED-RC EXPECTED-CALLS ARGS...: run the script with the
 # fakes and check the exit code and the recorded calls. Stdout goes to
@@ -255,10 +261,6 @@ status worker-t1 review-t2-1 worker-t3
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
 run "tmux accept by flag" 0 "tmux capture-pane -p -J -t =worker-t1:
 tmux send-keys -t =worker-t1: Enter" accept worker-t1 /home/user/src/example-repo --multiplexer tmux
-# config_json MULTIPLEXER PREFIX writes the sfy config --json document.
-config_json() {
-  jq -n --arg m "$1" --arg p "$2" '{version: 1, factory: {session_prefix: $p}, settings: {max_workers: {value: 4, source: "default"}, multiplexer: {value: $m, source: "default"}}}' >"$SFY_CONFIG_OUT"
-}
 config_json tmux ""
 run "tmux pending from sfy config" 0 "tmux list-sessions -F #{session_name}
 tmux capture-pane -p -J -t =review-t2-1:
@@ -267,7 +269,7 @@ tmux capture-pane -p -J -t =worker-t3:" pending --json
 expect_out "tmux pending JSON" '[{"agent":"worker-t1","folder":"/home/user/src/example-repo"}]'
 cp "$screens/prompt.txt" "$tmp/screen/worker-t1"
 run "tmux accept refused when the dialog is gone" 1 "tmux capture-pane -p -J -t =worker-t1:" accept worker-t1 /home/user/src/example-repo
-rm "$SFY_CONFIG_OUT"
+config_json "" ""
 # A config.toml in the factory folder no longer decides. sfy config does.
 printf 'multiplexer = "tmux"\n' >"$sfy_home/config.toml"
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
@@ -279,9 +281,8 @@ run "rex from sfy config" 0 "$(cap worker-t1)
 $(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
 SFY_CONFIG_FAIL=1
 export SFY_CONFIG_FAIL
-config_json tmux ""
-run "a failed sfy config keeps rex" 0 "$(cap worker-t1)
-$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
+run "a failed sfy config stops rex with the pane error" 3 "" accept worker-t1 /home/user/src/example-repo
+if [ "$(cat "$tmp/err")" = "lagom-trust: cannot capture the pane of worker-t1" ]; then ok "the pane error names the agent"; else bad "pane error: $(cat "$tmp/err")"; fi
 unset SFY_CONFIG_FAIL
 # A prefixed factory passes its prefix to sfy-rex, so the window is in work-agents.
 config_json rex work-
@@ -291,13 +292,13 @@ run "accept passes the prefix of sfy config" 0 "rex --autostart=false block ls -
 rex --autostart=false capture -s work-agents -w work-worker-t5 --unwrap --trim
 rex --autostart=false block ls -s tasks -w work/worker-t5 --json
 rex --autostart=false send-key -s work-agents -w work-worker-t5 enter" accept work-worker-t5 /home/user/src/example-repo
-rm "$SFY_CONFIG_OUT"
+config_json rex ""
 
 # lagom-trust reaches each agent's pane with the flags that sfy-rex target
 # prints, so it keeps no rule of its own.
 for n in worker-t1 review-t2-1 work-worker-t3 a-b-review-t4-2; do
   flags=$(CALLS=/dev/null SCREENS="$tmp/screen" SFY_HOME="$sfy_home" HOME="$tmp/home" \
-    PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target "$n")
+    PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target --prefix "" "$n")
   status "$n"
   cp "$screens/dialog.txt" "$tmp/screen/$n"
   run "accept $n uses the flags of sfy-rex target ($flags)" 0 "$(look "$n")
