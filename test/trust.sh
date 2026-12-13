@@ -83,10 +83,12 @@ t=${t#=}
 t=${t%:}
 cat "$SCREENS/$t" 2>/dev/null || { echo "can't find session: $t" >&2; exit 1; }
 STUB
-# sfy config prints $tmp/sfy-config, which stays empty unless a test fills it.
+# sfy config --json prints $tmp/sfy-config, which stays empty unless a test
+# fills it. It exits 1 when SFY_CONFIG_FAIL is set.
 cat >"$tmp/bin/sfy" <<'STUB'
 #!/bin/sh
 echo "sfy $*" >>"${SFY_CALLS:-/dev/null}"
+[ -z "${SFY_CONFIG_FAIL:-}" ] || exit 1
 [ "$1" = config ] && cat "$SFY_CONFIG_OUT" 2>/dev/null
 exit 0
 STUB
@@ -253,7 +255,11 @@ status worker-t1 review-t2-1 worker-t3
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
 run "tmux accept by flag" 0 "tmux capture-pane -p -J -t =worker-t1:
 tmux send-keys -t =worker-t1: Enter" accept worker-t1 /home/user/src/example-repo --multiplexer tmux
-printf 'max_workers = 4   (defaults/config.toml)\nmultiplexer = "tmux"   (config.d/50-lagom-tmux.toml)\n' >"$SFY_CONFIG_OUT"
+# config_json MULTIPLEXER PREFIX writes the sfy config --json document.
+config_json() {
+  jq -n --arg m "$1" --arg p "$2" '{version: 1, factory: {session_prefix: $p}, settings: {max_workers: {value: 4, source: "default"}, multiplexer: {value: $m, source: "default"}}}' >"$SFY_CONFIG_OUT"
+}
+config_json tmux ""
 run "tmux pending from sfy config" 0 "tmux list-sessions -F #{session_name}
 tmux capture-pane -p -J -t =review-t2-1:
 tmux capture-pane -p -J -t =worker-t1:
@@ -265,9 +271,27 @@ rm "$SFY_CONFIG_OUT"
 # A config.toml in the factory folder no longer decides. sfy config does.
 printf 'multiplexer = "tmux"\n' >"$sfy_home/config.toml"
 cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
-run "rex stays the default without a multiplexer line" 0 "$(cap worker-t1)
+run "rex stays the default without a multiplexer" 0 "$(cap worker-t1)
 $(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
 rm "$sfy_home/config.toml"
+config_json rex ""
+run "rex from sfy config" 0 "$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
+SFY_CONFIG_FAIL=1
+export SFY_CONFIG_FAIL
+config_json tmux ""
+run "a failed sfy config keeps rex" 0 "$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
+unset SFY_CONFIG_FAIL
+# A prefixed factory passes its prefix to sfy-rex, so the window is in work-agents.
+config_json rex work-
+status worker-t1 work-worker-t5
+cp "$screens/dialog.txt" "$tmp/screen/work-worker-t5"
+run "accept passes the prefix of sfy config" 0 "rex --autostart=false block ls -s tasks -w work/worker-t5 --json
+rex --autostart=false capture -s work-agents -w work-worker-t5 --unwrap --trim
+rex --autostart=false block ls -s tasks -w work/worker-t5 --json
+rex --autostart=false send-key -s work-agents -w work-worker-t5 enter" accept work-worker-t5 /home/user/src/example-repo
+rm "$SFY_CONFIG_OUT"
 
 # lagom-trust reaches each agent's pane with the flags that sfy-rex target
 # prints, so it keeps no rule of its own.
