@@ -116,15 +116,15 @@ agents() {
 }
 
 # sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
-# lives. When the prefix is known, target and panes get it as --prefix.
+# lives. target and panes get the prefix as --prefix. Without the prefix, which
+# only sfy config reports, they fail without a call.
 sfy_rex() {
 	case $1 in
 	target | panes)
-		if [ -n "$prefix_known" ]; then
-			cmd=$1
-			shift
-			set -- "$cmd" --prefix "$prefix" "$@"
-		fi
+		[ -n "$prefix_known" ] || return 1
+		cmd=$1
+		shift
+		set -- "$cmd" --prefix "$prefix" "$@"
 		;;
 	esac
 	sh "$(dirname "$0")/sfy-rex" "$@"

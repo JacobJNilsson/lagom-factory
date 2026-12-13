@@ -14,11 +14,11 @@
 #   sfy-rex which
 #   sfy-rex show-main [HOME [NAME]]
 #
-# Each subcommand takes the flags --factory F --agent A --kind K before its
-# other arguments. sfy passes them, and they replace the script's own reading
-# of NAME. K is lead, worker, reviewer or process. target and panes take
-# --prefix P instead, and then each NAME is a task. Without the flags, or with
-# the text {factory} that an old sfy leaves, the script reads NAME as before.
+# Each subcommand except whoami and which takes the flags --factory F --agent A
+# --kind K before its other arguments. sfy passes them from its template values.
+# K is lead, worker, reviewer or process. target and panes take --prefix P
+# instead, and then each NAME is a task. Without the flags, the script prints
+# the usage and exits with 64.
 #
 # target and panes serve lagom-trust, so that only this script knows where a
 # pane lives. target prints the rex flags that select NAME's pane. panes
@@ -44,8 +44,7 @@
 # tasks, in the window <factory>/<agent>. Each subcommand looks in the shared
 # session first, then in the old place, where agents that started earlier stay
 # until they end: a lead or the sfy process in its own session NAME, and a task
-# in its window in <prefix>agents. Without $SFY_HOME the factory is unknown, and
-# every subcommand keeps the old rules.
+# in its window in <prefix>agents.
 
 mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
@@ -58,57 +57,20 @@ find_rex() {
 	fi
 }
 
-# read_home sets $factory and $prefix from $SFY_HOME, as sfy's config.Prefix
-# does: the folder's base name without a leading dot, in lower case, with each
-# character outside a-z, 0-9 and - replaced by -. The prefix is the factory and
-# a -, or empty for $HOME/.sfy. Both stay empty without $SFY_HOME.
-read_home() {
-	factory='' prefix=''
-	home=${SFY_HOME:-}
-	[ -n "$home" ] || return 0
-	home=${home%/}
-	base=${home##*/}
-	factory=$(printf '%s' "${base#.}" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')
-	[ "$home" = "$HOME/.sfy" ] || prefix=$factory-
-}
-
-# parse NAME sets $agent to NAME without the factory's prefix, and $kind to
-# what NAME names: lead, serve (the sfy process), block (block:<uuid>),
-# session (session:<uuid>), or task (any other agent). Without $SFY_HOME it
-# keeps the old rules: lead is lead, main, *-lead or *-main, and serve is sfy
-# or *-sfy.
+# parse NAME sets $agent, $kind, $prefix and $factory from the flags. $kind is
+# lead, serve (the sfy process), block (block:<uuid>), session (session:<uuid>)
+# or task.
 parse() {
 	if [ "$flags" = prefix ]; then
 		agent=${1#"$prefix"} kind=task
-		return 0
-	fi
-	if [ "$flags" = names ]; then
+	else
 		parse_flags "$1"
-		return 0
 	fi
-	agent=${1#"$prefix"}
-	case $1 in
-	block:*) kind=block ;;
-	session:*) kind=session ;;
-	*)
-		kind=task
-		case $agent in
-		lead | main) kind=lead ;;
-		sfy) kind=serve ;;
-		esac
-		[ -z "$factory" ] || return 0
-		case $agent in
-		*-lead | *-main) kind=lead ;;
-		*-sfy) kind=serve ;;
-		esac
-		;;
-	esac
 }
 
 # read_flags ARGS... reads the leading --factory, --agent, --kind and --prefix
 # flags that sfy passes. It sets $flags to names, prefix or none, and $shifted
-# to the number of words that the flags use. An old sfy leaves the text
-# {factory}, {agent} and {kind} in the command line, which counts as none.
+# to the number of words that the flags use.
 read_flags() {
 	flags=none shifted=0
 	f_factory='' f_agent='' f_kind='' f_prefix=''
@@ -123,18 +85,14 @@ read_flags() {
 		shifted=$((shifted + 2))
 		shift 2
 	done
-	if [ -n "$f_agent" ]; then
-		case $f_factory$f_agent$f_kind in
-		*'{'*) ;;
-		*) flags=names ;;
-		esac
-	fi
+	[ -z "$f_agent" ] || [ -z "$f_factory" ] || flags=names
 	[ "$flags" != prefix ] || prefix=$f_prefix factory=${f_prefix%-}
 	[ "$flags" != prefix ] || [ -n "$factory" ] || factory=sfy
 }
 
-# parse_flags NAME sets $agent, $kind, $prefix and $factory from the flags. The
-# prefix is NAME without its ending agent. An address keeps its own kind.
+# parse_flags NAME sets $agent, $kind, $prefix and $factory from the names
+# flags. The prefix is NAME without its ending agent. An address keeps its own
+# kind.
 parse_flags() {
 	agent=$f_agent
 	case $1 in
@@ -182,8 +140,7 @@ shared_place() {
 # shared_place set them. Otherwise $where is old and the flags name the old
 # session, and a task's window. The flags hold no spaces or quotes, so callers
 # split them. locate returns 1 when NAME's old session is a shared session,
-# and 2 when find_block cannot pick a pane. Without $SFY_HOME it calls no rex
-# and always returns 0, as the old rules did.
+# and 2 when find_block cannot pick a pane.
 locate() {
 	parse "$1"
 	where=old
@@ -191,13 +148,11 @@ locate() {
 	block) scope_args="-b $1" && return 0 ;;
 	session) scope_args="-s $1" && return 0 ;;
 	esac
-	if [ -n "$factory" ]; then
-		shared_place
-		id=$(find_block "$session" "$window" "$label" "$old_label")
-		rc=$?
-		[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
-		[ $rc -eq 1 ] || return 2
-	fi
+	shared_place
+	id=$(find_block "$session" "$window" "$label" "$old_label")
+	rc=$?
+	[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
+	[ $rc -eq 1 ] || return 2
 	if [ "$kind" = task ]; then
 		agents_session "$prefix$agent"
 		scope_args="-s $session -w $prefix$agent"
@@ -207,7 +162,6 @@ locate() {
 	fi
 	# The default factory's old sfy session has the name of a shared session.
 	# Acting on it would reach another factory's pane.
-	[ -n "$factory" ] || return 0
 	case $session in leads | tasks | sfy) return 1 ;; esac
 }
 
@@ -271,17 +225,8 @@ start() {
 	# sfy never starts an address, so a block: or session: name opens a
 	# worker window.
 	parse "$name"
-	if [ -n "$factory" ]; then
-		shared_place
-		open_window "$session" "$window" "$label" "$dir" "$@"
-	fi
-	case $kind in lead | serve)
-		exec "$rex" new "$name" -c "$dir" --keep-open -- "$@"
-		;;
-	esac
-	agents_session "$name"
-	ensure_session "$session" "$dir"
-	exec "$rex" window new -s "$session" "$name" -c "$dir" --keep-open --focus=false -- "$@"
+	shared_place
+	open_window "$session" "$window" "$label" "$dir" "$@"
 }
 
 # open_window SESSION WINDOW LABEL DIR COMMAND... runs COMMAND in a new window
@@ -440,7 +385,7 @@ panes() {
 	nl='
 '
 	listed=$nl
-	if [ -n "$factory" ] && out=$("$rex" --autostart=false window ls -s tasks --json 2>/dev/null); then
+	if out=$("$rex" --autostart=false window ls -s tasks --json 2>/dev/null); then
 		listed=$listed$(printf '%s\n' "$out" | window_labels)$nl
 	fi
 	for s in $(for n in "$@"; do
@@ -535,8 +480,6 @@ usage() {
 	exit 64
 }
 
-flags=none
-read_home
 # With SFY_REX_SOURCE set, a test sources this file to call its functions.
 [ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
@@ -544,6 +487,11 @@ cmd=$1
 shift
 read_flags "$@"
 shift $shifted
+case $cmd in
+whoami | which) ;;
+target | panes) [ "$flags" = prefix ] || usage ;;
+*) [ "$flags" = names ] || usage ;;
+esac
 case $cmd in
 whoami)
 	printf '%s' "${REX_BLOCK:-${REX_SESSION:-}}"
@@ -566,7 +514,7 @@ send)
 escape)
 	[ $# -eq 1 ] || usage
 	parse "$1"
-	case $kind:$1 in serve:* | session:* | *:sfy | *:*-sfy)
+	case $kind in serve | session)
 		echo "sfy-rex escape: $1 is the sfy process or a session address, so escape refuses it" >&2
 		exit 64
 		;;
