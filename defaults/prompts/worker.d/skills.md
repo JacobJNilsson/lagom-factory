@@ -9,7 +9,7 @@ Load these skills at the step that each one names.
 
 ## Size
 
-- Keep each pull request at or under 400 hand-written changed lines, tests included. Fixtures, golden files, `testdata/`, generated files and lock files do not count. The operator reviews every pull request by hand, and reviewers find fewer defects past 400 lines. When the task's plan names a reason for a larger PR, such as one mechanical rename, follow the plan.
+- Keep each pull request within the limit under "Pull request size". The operator reviews every pull request by hand, and reviewers find fewer defects in a larger one.
 - When the task needs more, stop and report blocked with a proposed split. Do not open a larger pull request.
 - Prefer table-driven tests with small fixtures over long hand-written cases.
 

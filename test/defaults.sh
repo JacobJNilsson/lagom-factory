@@ -20,7 +20,10 @@ prompts="$repo/defaults/prompts"
 shared_links="worker writing.md
 reviewer writing.md
 worker merge-risk-rating.md
-reviewer merge-risk-rating.md"
+reviewer merge-risk-rating.md
+lead pr-size.md
+worker pr-size.md
+reviewer pr-size.md"
 printf '%s\n' "$shared_links" | while read -r kind file; do
 	f="$prompts/$kind.d/$file"
 	[ -L "$f" ] || fail "$kind.d/$file is not a link"
@@ -35,7 +38,8 @@ shared_phrases="Rate the overall risk by these rules
 Impact and verification weigh most
 A change with a one-way door is at least medium
 A change to auth, secrets or another sensitive path without a test is high
-The sensitive paths are auth, permissions, secrets"
+The sensitive paths are auth, permissions, secrets
+400 hand-written changed lines"
 printf '%s\n' "$shared_phrases" | while read -r phrase; do
 	n=$(find "$prompts" -type f -exec grep -lF "$phrase" {} + | wc -l)
 	[ "$n" -eq 1 ] || fail "$n files under defaults/prompts hold: $phrase"
