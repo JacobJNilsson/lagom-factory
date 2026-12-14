@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks the lagom defaults: every link resolves, both writing.md links reach
-# the shared file, the worker and reviewer prompts name the merge-risk section,
-# no file uses a name that sfy dropped, and the lead may run the gh commands
+# Checks the lagom defaults: every link resolves, every link into shared/
+# reaches its file, each shared rule sits in one file, the worker and reviewer
+# prompts name the merge-risk section, no file uses a name that sfy dropped, and the lead may run the gh commands
 # of the pull request flow except gh pr merge.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,11 +16,29 @@ for link in $(find "$repo/defaults" -type l); do
 	[ -e "$link" ] || fail "dangling link $link"
 done
 
-for kind in worker reviewer; do
-	f="$repo/defaults/prompts/$kind.d/writing.md"
-	[ -L "$f" ] || fail "$kind.d/writing.md is not a link"
-	[ "$(readlink "$f")" = "../shared/writing.md" ] || fail "$kind.d/writing.md does not link to ../shared/writing.md"
-	cmp -s "$f" "$repo/defaults/prompts/shared/writing.md" || fail "$kind.d/writing.md does not reach shared/writing.md"
+prompts="$repo/defaults/prompts"
+shared_links="worker writing.md
+reviewer writing.md
+worker merge-risk-rating.md
+reviewer merge-risk-rating.md"
+printf '%s\n' "$shared_links" | while read -r kind file; do
+	f="$prompts/$kind.d/$file"
+	[ -L "$f" ] || fail "$kind.d/$file is not a link"
+	[ "$(readlink "$f")" = "../shared/$file" ] || fail "$kind.d/$file does not link to ../shared/$file"
+	cmp -s "$f" "$prompts/shared/$file" || fail "$kind.d/$file does not reach shared/$file"
+done
+for f in "$prompts"/shared/*; do
+	printf '%s\n' "$shared_links" | grep -q " $(basename "$f")\$" || fail "shared/$(basename "$f") is not in the table of links"
+done
+
+shared_phrases="Rate the overall risk by these rules
+Impact and verification weigh most
+A change with a one-way door is at least medium
+A change to auth, secrets or another sensitive path without a test is high
+The sensitive paths are auth, permissions, secrets"
+printf '%s\n' "$shared_phrases" | while read -r phrase; do
+	n=$(find "$prompts" -type f -exec grep -lF "$phrase" {} + | wc -l)
+	[ "$n" -eq 1 ] || fail "$n files under defaults/prompts hold: $phrase"
 done
 for kind in worker reviewer; do
 	grep -rqF '## Merge risk' "$repo/defaults/prompts/$kind.d" || fail "$kind.d names no ## Merge risk section"
