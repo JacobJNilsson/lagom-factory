@@ -245,6 +245,11 @@ export SFY_CONFIG_FAIL
 run "a failed sfy config stops rex with the pane error" 3 "" accept worker-t1 /home/user/src/example-repo
 if [ "$(cat "$tmp/err")" = "lagom-trust: cannot capture the pane of worker-t1" ]; then ok "the pane error names the agent"; else bad "pane error: $(cat "$tmp/err")"; fi
 unset SFY_CONFIG_FAIL
+# A document of another version acts as a failed sfy config.
+use rex ""
+jq '.version = 2' "$SFY_CONFIG_OUT" >"$tmp/config-v2" && mv "$tmp/config-v2" "$SFY_CONFIG_OUT"
+run "accept with another sfy config version calls no adapter" 3 "" accept worker-t1 /home/user/src/example-repo
+use rex ""
 
 # The prefix of sfy config goes to the adapter, which finds the pane with it.
 use tmux lfy-app-
