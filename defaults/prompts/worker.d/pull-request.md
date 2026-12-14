@@ -24,14 +24,10 @@ This applies to a task with a repo that has a GitHub remote. The operator decide
 The section has one line for each of these factors, then the overall rating:
 
 - **Alignment**: Does the diff match the task and the description, with no unrelated changes? Name each drive-by change.
-- **Impact**: Which callers, services or users does the change touch? Name each sensitive path it touches: auth, permissions, secrets, data schemas, CI, deploy, or prompts that other factories load.
+- **Impact**: Which callers, services or users does the change touch? Name each sensitive path it touches.
 - **Verification**: What proves that the change works? Name the tests added or run, the end-to-end runs, and the screenshots for a user-facing change.
 - **Rollback**: Does a plain revert undo the change, or is it a one-way door, such as a data migration, a deleted resource or a published release? For a one-way door, give the steps to recover.
 - **Error detection**: Would a failure show as a failing check, a log, an alert or an error the user sees? Or would it pass silently?
 - **Overall**: low, medium or high, with one sentence that says why.
 
-Rate the overall risk by these rules:
-
-- Impact and verification weigh most.
-- A change with a one-way door is at least medium.
-- A change to auth, secrets or another sensitive path without a test is high.
+Rate the overall risk by the rules under "Rate the merge risk".

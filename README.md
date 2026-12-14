@@ -134,10 +134,11 @@ lfy needs sfy 0.23.0 or newer, the first release that reports its features and r
 
 `main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `lfy restart`. Run `git checkout main` to follow `main` again.
 
-An update can break a factory in three ways:
+An update can break a factory in four ways:
 
 - A new sfy key that an older sfy refuses. The `agent_prefix` key of `machine/install.sh --slice` is one case. Update sfy first.
 - A prompt rule that changes how agents work. The merge-risk section that every pull request now carries is one case.
+- A prompt override that keeps its own copy of a shared rule. The merge-risk rating rules moved to `defaults/prompts/shared/merge-risk-rating.md`. An override of `pull-request.md` or `merge-risk.md` keeps its own copy of the rules and does not follow later changes to the shared file.
 - A renamed prompt file. Your override in `.sfy/prompts/` then no longer replaces the default. The move from `prompts/main.d/` to `defaults/prompts/lead.d/` is one case.
 
 Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
@@ -166,6 +167,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Worker skills, PR size, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
+| Merge-risk rating rules | `defaults/prompts/shared/merge-risk-rating.md` | `.sfy/prompts/worker.d/merge-risk-rating.md` and `reviewer.d/merge-risk-rating.md` |
 | glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
 | Skills from agent-workflow | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
 
