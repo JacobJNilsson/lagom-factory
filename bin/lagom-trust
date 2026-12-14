@@ -130,28 +130,40 @@ sfy_rex() {
 	sh "$(dirname "$0")/sfy-rex" "$@"
 }
 
+# tmux_session NAME prints the tmux session of the agent NAME. sfy names it
+# <prefix><agent>, and NAME may carry the prefix already. Without the prefix,
+# which only sfy config reports, it fails: a bare name could be the session of
+# another factory.
+tmux_session() {
+	[ -n "$prefix_known" ] || return 1
+	printf '%s\n' "$prefix${1#"$prefix"}"
+}
+
 # capture NAME prints the screen of the agent's pane, with soft-wrapped lines
-# joined, so a long folder stays on one line. With tmux, sfy names each
-# agent's session after the agent.
+# joined, so a long folder stays on one line.
 capture() {
 	if [ "$mux" = rex ]; then
 		scope=$(sfy_rex target "$1") || return
 		# shellcheck disable=SC2086
 		"$rex" --autostart=false capture $scope --unwrap --trim
 	else
-		tmux capture-pane -p -J -t "=$1:"
+		session=$(tmux_session "$1") || return
+		tmux capture-pane -p -J -t "=$session:"
 	fi
 }
 
-# panes AGENT... prints the name of each pane that the multiplexer has, one
-# per line: with Rex each AGENT that has a window, with tmux every session.
-# A failed listing prints nothing, because a missing session or server holds
-# no pane.
+# panes AGENT... prints each AGENT that has a pane, one per line: with Rex a
+# window, with tmux a session of the factory. A failed listing prints nothing,
+# because a missing session or server holds no pane.
 panes() {
 	if [ "$mux" = rex ]; then
 		sfy_rex panes "$@"
 	else
-		tmux list-sessions -F '#{session_name}' 2>/dev/null
+		sessions=$(tmux list-sessions -F '#{session_name}' 2>/dev/null) || return 0
+		for a in "$@"; do
+			session=$(tmux_session "$a") || return 0
+			printf '%s\n' "$sessions" | grep -Fqx -- "$session" && printf '%s\n' "$a"
+		done
 	fi
 	return 0
 }
@@ -163,7 +175,8 @@ press_enter() {
 		# shellcheck disable=SC2086
 		"$rex" --autostart=false send-key $scope enter
 	else
-		tmux send-keys -t "=$1:" Enter
+		session=$(tmux_session "$1") || return
+		tmux send-keys -t "=$session:" Enter
 	fi
 }
 
