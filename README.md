@@ -164,7 +164,8 @@ Each default below works out of the box. The table says how to override it. Over
 | Branch names | `defaults/prompts/lead.d/branch-type.md`, `defaults/prompts/worker.d/branch-names.md` | the files of the same names in `.sfy/prompts/` |
 | Notes rules | `defaults/prompts/lead.d/notes.md` | `.sfy/prompts/lead.d/notes.md` |
 | Answer the operator first | `defaults/prompts/lead.d/answer-first.md` | `.sfy/prompts/lead.d/answer-first.md` |
-| Worker skills, PR size, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
+| Worker skills, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
+| PR size limit | `defaults/prompts/shared/pr-size.md` | `.sfy/prompts/lead.d/pr-size.md`, `worker.d/pr-size.md` and `reviewer.d/pr-size.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
 | Merge-risk rating rules | `defaults/prompts/shared/merge-risk-rating.md` | `.sfy/prompts/worker.d/merge-risk-rating.md` and `reviewer.d/merge-risk-rating.md` |
