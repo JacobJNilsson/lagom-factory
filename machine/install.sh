@@ -82,6 +82,7 @@ rex_end='-- END lagom-factory'
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 . "$repo/lib/link.sh"
+. "$repo/lib/layout.sh"
 
 # machine_os prints the system name. The test hook CHECK_OS overrides it.
 machine_os() {
@@ -230,18 +231,14 @@ install_slice() {
 		echo "error: agents do not run in the slice: $1" >&2
 		exit 1
 	}
-	units=$home/.config/systemd/user
-	link "$repo/bin/sfy-slice" "$home/.local/bin/sfy-slice" || slice_fail "cannot link sfy-slice"
-	for unit in sfy.slice sfy-agents.slice; do
-		link "$repo/machine/systemd/$unit" "$units/$unit" || slice_fail "cannot link $unit"
-	done
+	link_group "$repo" "$home" slice || slice_fail "cannot link sfy-slice and the units"
 
 	user_systemctl daemon-reload || slice_fail "systemctl --user daemon-reload failed"
 	if problem=$(slice_problem); then
 		slice_fail "$problem"
 	fi
 
-	link "$repo/machine/agents.toml" "$home/.sfy/config.d/60-lagom-agents.toml" || slice_fail "cannot link agents.toml"
+	link_group "$repo" "$home" slice-config || slice_fail "cannot link agents.toml"
 	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
 }
 
@@ -268,7 +265,7 @@ install_rex_weight() {
 		echo "error: the Rex weight does not apply: $1" >&2
 		exit 1
 	}
-	link "$repo/machine/systemd/rex.service.d/50-lagom.conf" "$rex_dropin" || rex_fail "cannot link the drop-in"
+	link_group "$repo" "$home" rex-weight || rex_fail "cannot link the drop-in"
 	user_systemctl daemon-reload || rex_fail "systemctl --user daemon-reload failed"
 	state=$(load_state rex.service) || true
 	if [ "$state" != loaded ]; then
@@ -340,7 +337,7 @@ install_rex_resume() {
 		echo "note: this Rex has no resume rules, so it cannot resume Claude, and init.lua stays as it is"
 		return 0
 	fi
-	link "$here/rex/lagom.lua" "$rex_dir/lagom.lua"
+	link_group "$repo" "$home" rex-resume
 	if ! write_rex_block; then
 		echo "error: $rex_dir/init.lua has the line '$rex_begin' but no '$rex_end'" >&2
 		exit 1
@@ -399,11 +396,12 @@ gh_workflow() {
 	return 1
 }
 
-# slice_ok succeeds when systemctl is missing, or when the config link exists
-# and slice_problem finds nothing.
+# slice_ok succeeds when systemctl is missing, or when the slice and config
+# links exist and slice_problem finds nothing.
 slice_ok() {
 	on_path systemctl || return 0
-	[ -e "$home/.sfy/config.d/60-lagom-agents.toml" ] || return 1
+	group_installed "$home" slice || return 1
+	group_installed "$home" slice-config || return 1
 	if problem=$(slice_problem); then
 		return 1
 	fi

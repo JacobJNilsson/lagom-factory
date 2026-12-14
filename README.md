@@ -147,6 +147,7 @@ Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
 - `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. lfy adds `defaults/` to [the bases file](#the-bases-file) of each factory.
 - `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml` with `--rex`.
+- `lib/layout.sh` lists each file that the installers link, with its source in the clone and its target in the home.
 - `bin/lfy` is the command that starts a lagom factory.
 
 ## Defaults

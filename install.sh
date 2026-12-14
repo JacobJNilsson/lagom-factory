@@ -11,6 +11,7 @@ set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd)
 . "$repo/lib/link.sh"
+. "$repo/lib/layout.sh"
 usage="usage: install.sh [--rex] [home]"
 rex=
 if [ "${1:-}" = --rex ]; then
@@ -33,12 +34,9 @@ home=${1:-$HOME}
 # 002 is.
 chmod go-w "$repo/defaults"
 
-link "$repo/bin/lfy" "$home/.local/bin/lfy"
-link "$repo/bin/mdwatch" "$home/.local/bin/mdwatch"
-link "$repo/bin/sfy-rex" "$home/.local/bin/sfy-rex"
-link "$repo/bin/lagom-trust" "$home/.local/bin/lagom-trust"
+link_group "$repo" "$home" commands
 # The Rex templates are machine settings. They stay in ~/.sfy, which sfy reads
 # as the farthest override of every factory.
 if [ -n "$rex" ]; then
-	link "$repo/machine/rex.toml" "$home/.sfy/config.d/50-lagom-rex.toml"
+	link_group "$repo" "$home" rex-templates
 fi
