@@ -93,7 +93,7 @@ detect() {
 multiplexer() {
 	mux=$1 prefix='' prefix_known=
 	if command -v sfy >/dev/null 2>&1 && cfg=$(sfy config --json 2>/dev/null) &&
-		prefix=$(printf '%s' "$cfg" | jq -er '.factory.session_prefix'); then
+		prefix=$(printf '%s' "$cfg" | jq -er 'if .version == 1 then .factory.session_prefix else error("version") end'); then
 		prefix_known=1
 		[ -n "$mux" ] || mux=$(printf '%s' "$cfg" | jq -r '.settings.multiplexer.value // empty')
 	else
