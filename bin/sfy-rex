@@ -8,21 +8,24 @@
 #   sfy-rex escape NAME
 #   sfy-rex alive NAME
 #   sfy-rex stop NAME
-#   sfy-rex target NAME
-#   sfy-rex panes NAME...
+#   sfy-rex capture --prefix P NAME
+#   sfy-rex enter --prefix P NAME
+#   sfy-rex panes --prefix P NAME...
 #   sfy-rex whoami
 #   sfy-rex which
 #   sfy-rex show-main [HOME [NAME]]
 #
 # Each subcommand except whoami and which takes the flags --factory F --agent A
 # --kind K before its other arguments. sfy passes them from its template values.
-# K is lead, worker, reviewer or process. target and panes take --prefix P
-# instead, and then each NAME is a task. Without the flags, the script prints
+# K is lead, worker, reviewer or process. capture, enter and panes take
+# --prefix P instead, and then each NAME is a task. Without the flags, the script prints
 # the usage and exits with 64.
 #
-# target and panes serve lagom-trust, so that only this script knows where a
-# pane lives. target prints the rex flags that select NAME's pane. panes
-# prints each task NAME that has a window, in tasks or in its old session.
+# capture, enter and panes serve lagom-trust, so that only this script knows
+# where a pane lives. capture prints NAME's screen. enter presses Enter in
+# NAME's pane. Both exit 1 when NAME has no pane and 2 when the script cannot
+# tell which pane is NAME's. panes prints each task NAME that has a window, in
+# tasks or in its old session.
 #
 # which prints the path of the Rex CLI that the other subcommands use, or exits
 # 127 when there is none.
@@ -295,6 +298,24 @@ escape() {
 	exec "$rex" --autostart=false send-key $scope_args escape
 }
 
+# capture NAME prints the screen of NAME's pane, with soft-wrapped lines joined,
+# so a long folder stays on one line. rex capture needs the session next to a
+# block id, so a pane in a shared session gets -s with that session too.
+capture() {
+	must_locate "$1"
+	[ "$where" = old ] || scope_args="-s $session $scope_args"
+	# shellcheck disable=SC2086
+	exec "$rex" --autostart=false capture $scope_args --unwrap --trim
+}
+
+# enter NAME presses Enter in NAME's pane, and no other key. Like escape, it
+# selects the pane by its block id alone.
+enter() {
+	must_locate "$1"
+	# shellcheck disable=SC2086
+	exec "$rex" --autostart=false send-key $scope_args enter
+}
+
 alive() {
 	locate "$1" || exit
 	# shellcheck disable=SC2086
@@ -366,15 +387,6 @@ stop() {
 	fi
 	case $kind in lead | serve) exec "$rex" --autostart=false kill "$session" ;; esac
 	exec "$rex" --autostart=false window close -s "$session" "$old"
-}
-
-# target prints the rex flags that select NAME's pane, for lagom-trust. rex
-# capture needs the session next to a block id, so a pane in a shared session
-# gets -s with that session too.
-target() {
-	must_locate "$1"
-	[ "$where" = old ] || scope_args="-s $session $scope_args"
-	printf '%s\n' "$scope_args"
 }
 
 # panes prints each NAME that has a window, in tasks or in its old agents
@@ -476,7 +488,7 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | target NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | capture NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
 	exit 64
 }
 
@@ -489,7 +501,7 @@ read_flags "$@"
 shift $shifted
 case $cmd in
 whoami | which) ;;
-target | panes) [ "$flags" = prefix ] || usage ;;
+capture | enter | panes) [ "$flags" = prefix ] || usage ;;
 *) [ "$flags" = names ] || usage ;;
 esac
 case $cmd in
@@ -522,10 +534,15 @@ escape)
 	find_rex
 	escape "$@"
 	;;
-target)
+capture)
 	[ $# -eq 1 ] || usage
 	find_rex
-	target "$@"
+	capture "$@"
+	;;
+enter)
+	[ $# -eq 1 ] || usage
+	find_rex
+	enter "$@"
 	;;
 panes)
 	find_rex

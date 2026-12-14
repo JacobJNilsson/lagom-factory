@@ -3,8 +3,8 @@
 # the flags that sfy builds from its template values. Checks where each agent's
 # pane is, that a lead pane address reaches only that pane, how alive maps
 # replies to exit codes, that escape refuses sfy and a session address, what
-# target and panes print, that a call without the flags exits with 64, and how
-# the script finds rex, including which.
+# capture, enter and panes do, that a call without the flags exits with 64, and
+# how the script finds rex, including which.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/sfy-rex
@@ -45,7 +45,7 @@ run() {
   sub=$1
   shift
   case $sub in
-  target) set -- target --prefix "$(prefix_of)" "$@" ;;
+  capture | enter) set -- "$sub" --prefix "$(prefix_of)" "$@" ;;
   panes) # Every name is a task, so the lead is not a name to give.
     p=$(prefix_of)
     set -- panes --prefix "$p" $(printf '%s\n' "$@" | grep -vx "${p}lead") ;;
@@ -171,11 +171,19 @@ send-key -s acme-agents -w acme-worker-t9 enter" 0 send acme-worker-t9 hello
 BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in either place" "$old
 --autostart=false block call -s acme-agents -w acme-worker-t9 process" 1 alive acme-worker-t9
 
-# lagom-trust passes the plain agent name. target finds both places.
-run "target worker-t530" "$look" 0 target worker-t530
-expect_out "target worker-t530 adds the session for rex capture" "-s tasks -b $id"
-run "target worker-t9" "$old" 0 target worker-t9
-expect_out "target worker-t9 prints the old window" "-s acme-agents -w acme-worker-t9"
+# lagom-trust passes the plain agent name. capture and enter find both places.
+run "capture $w adds the session" "$look
+--autostart=false capture -s tasks -b $id --unwrap --trim" 0 capture worker-t530
+run "enter $w uses its block" "$look
+--autostart=false send-key -b $id enter" 0 enter worker-t530
+run "capture worker-t9 uses the old window" "$old
+--autostart=false capture -s acme-agents -w acme-worker-t9 --unwrap --trim" 0 capture worker-t9
+run "enter worker-t9 uses the old window" "$old
+--autostart=false send-key -s acme-agents -w acme-worker-t9 enter" 0 enter worker-t9
+# Three unlabelled panes: the pane is not certain, so no key goes out.
+mkdir -p "$tmp/panes/tasks/acme"
+cp "$here/fixtures/rex/block-ls-three-unlabelled.json" "$tmp/panes/tasks/acme/worker-t3"
+run "enter in three unlabelled panes sends no key" "--autostart=false block ls -s tasks -w acme/worker-t3 --json" 2 enter worker-t3
 
 # panes reads tasks and the old agents session once each. The session's own
 # label and the other windows of the real reply in the fixture are not printed.
@@ -362,7 +370,7 @@ unset SFY_HOME
 : > "$tmp/calls"
 for args in "send acme-worker-t1 hello" "alive acme-worker-t1" "stop acme-worker-t1" \
   "escape acme-worker-t1" "start acme-worker-t1 /work/d echo hi" "show-main /h" \
-  "target acme-worker-t1" "panes acme-worker-t1"; do
+  "capture acme-worker-t1" "enter acme-worker-t1" "panes acme-worker-t1"; do
   rc=0
   # shellcheck disable=SC2086
   CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" sh "$script" $args >/dev/null 2>&1 || rc=$?

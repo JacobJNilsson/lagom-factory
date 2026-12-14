@@ -314,19 +314,6 @@ rex --autostart=false block ls -s tasks -w work/worker-t5 --json
 rex --autostart=false send-key -s work-agents -w work-worker-t5 enter" accept work-worker-t5 /home/user/src/example-repo
 config_json rex ""
 
-# lagom-trust reaches each agent's pane with the flags that sfy-rex target
-# prints, so it keeps no rule of its own.
-for n in worker-t1 review-t2-1 work-worker-t3 a-b-review-t4-2; do
-  flags=$(CALLS=/dev/null SCREENS="$tmp/screen" SFY_HOME="$sfy_home" HOME="$tmp/home" \
-    PATH="$tmp/bin:$PATH" sh "$here/../bin/sfy-rex" target --prefix "" "$n")
-  status "$n"
-  cp "$screens/dialog.txt" "$tmp/screen/$n"
-  run "accept $n uses the flags of sfy-rex target ($flags)" 0 "$(look "$n")
-rex --autostart=false capture $flags --unwrap --trim
-$(look "$n")
-rex --autostart=false send-key $flags enter" accept "$n" /home/user/src/example-repo
-done
-
 # A worker in the shared session tasks is found by its window sfy/<agent> and
 # reached by its block id, both by pending and by accept.
 status worker-t1 worker-t3 worker-t7
@@ -341,7 +328,7 @@ expect_out "pending JSON with a worker in tasks" '[{"agent":"worker-t1","folder"
 run "accept reaches a worker in tasks by its block" 0 "$(look worker-t7)
 rex --autostart=false capture -s tasks -b block:worker-t7 --unwrap --trim
 $(look worker-t7)
-rex --autostart=false send-key -s tasks -b block:worker-t7 enter" accept worker-t7 /home/user/src/example-repo
+rex --autostart=false send-key -b block:worker-t7 enter" accept worker-t7 /home/user/src/example-repo
 rm -r "$tmp/screen/tasks"
 
 # --- sync and add

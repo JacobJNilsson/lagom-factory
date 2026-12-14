@@ -91,7 +91,7 @@ multiplexer() {
 	rex)
 		# sfy-rex knows where Rex is, also inside the macOS app bundle.
 		# install.sh links both scripts into one folder.
-		rex=$(sfy_rex which) || die $EX_PANE "rex not found"
+		sfy_rex which >/dev/null || die $EX_PANE "rex not found"
 		;;
 	tmux) ;;
 	*) die $EX_USAGE "unknown multiplexer $mux" ;;
@@ -116,11 +116,11 @@ agents() {
 }
 
 # sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
-# lives. target and panes get the prefix as --prefix. Without the prefix, which
-# only sfy config reports, they fail without a call.
+# lives. capture, enter and panes get the prefix as --prefix. Without the prefix,
+# which only sfy config reports, they fail without a call.
 sfy_rex() {
 	case $1 in
-	target | panes)
+	capture | enter | panes)
 		[ -n "$prefix_known" ] || return 1
 		cmd=$1
 		shift
@@ -143,9 +143,7 @@ tmux_session() {
 # joined, so a long folder stays on one line.
 capture() {
 	if [ "$mux" = rex ]; then
-		scope=$(sfy_rex target "$1") || return
-		# shellcheck disable=SC2086
-		"$rex" --autostart=false capture $scope --unwrap --trim
+		sfy_rex capture "$1"
 	else
 		session=$(tmux_session "$1") || return
 		tmux capture-pane -p -J -t "=$session:"
@@ -171,9 +169,7 @@ panes() {
 # press_enter NAME sends the one accept key to the agent's pane.
 press_enter() {
 	if [ "$mux" = rex ]; then
-		scope=$(sfy_rex target "$1") || return
-		# shellcheck disable=SC2086
-		"$rex" --autostart=false send-key $scope enter
+		sfy_rex enter "$1"
 	else
 		session=$(tmux_session "$1") || return
 		tmux send-keys -t "=$session:" Enter
