@@ -16,6 +16,19 @@
 # sync and add mark folders as trusted in Claude Code's config file.
 # detect reads a captured screen and prints the folder in its trust dialog.
 
+# Resolve this script's own path through links to find the adapters in the
+# same folder as the script itself, so a link in ~/.local/bin needs no sibling
+# links.
+self=$0
+while [ -L "$self" ]; do
+	target=$(readlink "$self")
+	case "$target" in
+	/*) self=$target ;;
+	*) self=$(dirname "$self")/$target ;;
+	esac
+done
+bin=$(cd "$(dirname "$self")" && pwd)
+
 # Exit codes. The README lists them for callers.
 EX_REFUSED=1 # accept: the dialog is gone, differs or has the cursor elsewhere. sync, add: config error.
 EX_UNKNOWN=2 # accept: AGENT is no worker or reviewer of this factory.
@@ -90,8 +103,7 @@ multiplexer() {
 	case $mux in
 	rex)
 		# sfy-rex knows where Rex is, also inside the macOS app bundle.
-		# install.sh links both scripts into one folder.
-		sfy_rex which >/dev/null || die $EX_PANE "rex not found"
+		sh "$bin/sfy-rex" which >/dev/null || die $EX_PANE "rex not found"
 		;;
 	tmux) ;;
 	*) die $EX_USAGE "unknown multiplexer $mux" ;;
@@ -115,65 +127,15 @@ agents() {
 	return 0
 }
 
-# sfy_rex ARGS... runs bin/sfy-rex, which knows where each agent's Rex pane
-# lives. capture, enter and panes get the prefix as --prefix. Without the prefix,
-# which only sfy config reports, they fail without a call.
-sfy_rex() {
-	case $1 in
-	capture | enter | panes)
-		[ -n "$prefix_known" ] || return 1
-		cmd=$1
-		shift
-		set -- "$cmd" --prefix "$prefix" "$@"
-		;;
-	esac
-	sh "$(dirname "$0")/sfy-rex" "$@"
-}
-
-# tmux_session NAME prints the tmux session of the agent NAME. sfy names it
-# <prefix><agent>, and NAME may carry the prefix already. Without the prefix,
-# which only sfy config reports, it fails: a bare name could be the session of
-# another factory.
-tmux_session() {
+# pane CMD NAME... runs CMD (capture, enter or panes) of the adapter of the
+# multiplexer, bin/sfy-rex or bin/sfy-tmux, which know where each agent's pane
+# lives. The adapter gets the prefix as --prefix. Without the prefix, which only
+# sfy config reports, pane fails without a call.
+pane() {
 	[ -n "$prefix_known" ] || return 1
-	printf '%s\n' "$prefix${1#"$prefix"}"
-}
-
-# capture NAME prints the screen of the agent's pane, with soft-wrapped lines
-# joined, so a long folder stays on one line.
-capture() {
-	if [ "$mux" = rex ]; then
-		sfy_rex capture "$1"
-	else
-		session=$(tmux_session "$1") || return
-		tmux capture-pane -p -J -t "=$session:"
-	fi
-}
-
-# panes AGENT... prints each AGENT that has a pane, one per line: with Rex a
-# window, with tmux a session of the factory. A failed listing prints nothing,
-# because a missing session or server holds no pane.
-panes() {
-	if [ "$mux" = rex ]; then
-		sfy_rex panes "$@"
-	else
-		sessions=$(tmux list-sessions -F '#{session_name}' 2>/dev/null) || return 0
-		for a in "$@"; do
-			session=$(tmux_session "$a") || return 0
-			printf '%s\n' "$sessions" | grep -Fqx -- "$session" && printf '%s\n' "$a"
-		done
-	fi
-	return 0
-}
-
-# press_enter NAME sends the one accept key to the agent's pane.
-press_enter() {
-	if [ "$mux" = rex ]; then
-		sfy_rex enter "$1"
-	else
-		session=$(tmux_session "$1") || return
-		tmux send-keys -t "=$session:" Enter
-	fi
+	cmd=$1
+	shift
+	sh "$bin/sfy-$mux" "$cmd" --prefix "$prefix" "$@"
 }
 
 # json_string S prints S as a JSON string.
@@ -208,7 +170,7 @@ pending() {
 	nl='
 '
 	# shellcheck disable=SC2086
-	listed=$nl$(panes $all)$nl
+	listed=$nl$(pane panes $all)$nl
 	first=1
 	[ -z "$json" ] || printf '['
 	for a in $all; do
@@ -217,7 +179,7 @@ pending() {
 		*) continue ;;
 		esac
 		# A pane that closed after the listing has no dialog, so it is skipped.
-		screen=$(capture "$a" 2>/dev/null) || continue
+		screen=$(pane capture "$a" 2>/dev/null) || continue
 		folder=$(printf '%s\n' "$screen" | detect) || continue
 		if [ -n "$json" ]; then
 			[ -n "$first" ] || printf ','
@@ -250,10 +212,10 @@ accept() {
 	need_home
 	multiplexer "$muxflag"
 	agents | grep -Fqx -- "$agent" || die $EX_UNKNOWN "no worker or reviewer $agent in $SFY_HOME"
-	screen=$(capture "$agent") || die $EX_PANE "cannot capture the pane of $agent"
+	screen=$(pane capture "$agent") || die $EX_PANE "cannot capture the pane of $agent"
 	folder=$(printf '%s\n' "$screen" | detect) || die $EX_REFUSED "$agent shows no trust dialog"
 	[ "$folder" = "$want" ] || die $EX_REFUSED "$agent asks about $folder, not $want"
-	press_enter "$agent" || die $EX_PANE "cannot send the key to $agent"
+	pane enter "$agent" || die $EX_PANE "cannot send the key to $agent"
 	echo "accepted: $agent $folder"
 }
 
