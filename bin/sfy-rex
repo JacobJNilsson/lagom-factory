@@ -51,6 +51,11 @@
 
 mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
+# The pane is missing. alive returns this code to sfy.
+MISSING=1
+# The script cannot tell which pane is meant. alive returns this code to sfy.
+UNCLEAR=2
+
 # find_rex sets $rex to the Rex CLI: the PATH first, then the Mac app bundle.
 find_rex() {
 	rex=$(command -v rex) || rex=$mac_rex
@@ -155,7 +160,7 @@ locate() {
 	id=$(find_block "$session" "$window" "$label" "$old_label")
 	rc=$?
 	[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
-	[ $rc -eq 1 ] || return 2
+	[ $rc -eq $MISSING ] || return $UNCLEAR
 	if [ "$kind" = task ]; then
 		agents_session "$prefix$agent"
 		scope_args="-s $session -w $prefix$agent"
@@ -165,7 +170,7 @@ locate() {
 	fi
 	# The default factory's old sfy session has the name of a shared session.
 	# Acting on it would reach another factory's pane.
-	case $session in leads | tasks | sfy) return 1 ;; esac
+	case $session in leads | tasks | sfy) return $MISSING ;; esac
 }
 
 # must_locate NAME runs locate. When NAME has no pane, it prints a message and
@@ -173,7 +178,7 @@ locate() {
 must_locate() {
 	locate "$1"
 	rc=$?
-	[ $rc -ne 1 ] || echo "sfy-rex: $1 not found" >&2
+	[ $rc -ne $MISSING ] || echo "sfy-rex: $1 not found" >&2
 	[ $rc -eq 0 ] || exit $rc
 }
 
@@ -188,38 +193,51 @@ find_block() {
 	out=$("$rex" --autostart=false block ls -s "$1" -w "$2" --json 2>&1)
 	rc=$?
 	if [ $rc -ne 0 ]; then
-		case $out in *"not found"*) return 1 ;; esac
+		case $out in *"not found"*) return $MISSING ;; esac
 		printf '%s\n' "$out" >&2
-		return 2
+		return $UNCLEAR
 	fi
-	# The reader takes a label that directly follows a block_id, the order
-	# that rex prints. A block without such a label still counts toward the
-	# number of blocks, so a one-block window works if Rex changes its JSON.
-	printf '%s\n' "$out" | awk -v want="$3" -v old="$4" '{ s = s $0 } END {
-		id = "\"block_id\"[ \t]*:[ \t]*\"[^\"]*\""
+	# A block without a label still counts toward the number of blocks, so a
+	# one-block window works if Rex changes its JSON. Labels can hold spaces,
+	# so awk splits on the tab.
+	printf '%s\n' "$out" | labels_of block | awk -F'\t' -v want="$3" -v old="$4" '
+		$1 == "" { next }
+		{ n++; if (n == 1) first = $1 }
+		want != "" && $2 == want && found == "" { found = $1 }
+		old != "" && $2 == old && oldfound == "" { oldfound = $1 }
+		END {
+			if (found != "") print found
+			else if (oldfound != "") print oldfound
+			else if (n == 1) print first
+			else exit 1
+		}' && return
+	echo "sfy-rex: $2 holds several panes and none is labelled $3" >&2
+	return $UNCLEAR
+}
+
+# labels_of KIND reads a rex JSON listing on stdin and prints one line per
+# item of KIND (block or window): the id, a tab, and the label. The session
+# and the blocks carry labels too, so the label is the one that directly
+# follows the id, the order that rex prints. It is empty when none does.
+# test/fixtures/trust/rex-window-ls.json holds a real window listing.
+labels_of() {
+	awk -v kind="$1" '{ s = s $0 } END {
+		id = "\"" kind "_id\"[ \t]*:[ \t]*\"[^\"]*\""
 		label = "^[ \t]*,[ \t]*\"label\"[ \t]*:[ \t]*\"[^\"]*\""
-		n = 0
 		while (match(s, id)) {
 			b = substr(s, RSTART, RLENGTH)
 			s = substr(s, RSTART + RLENGTH)
 			sub(/"$/, "", b)
 			sub(/.*"/, "", b)
-			if (++n == 1) first = b
-			if (found == "" && match(s, label)) {
+			l = ""
+			if (match(s, label)) {
 				l = substr(s, RSTART, RLENGTH)
 				sub(/"$/, "", l)
 				sub(/.*"/, "", l)
-				if (l == want) found = b
-				else if (old != "" && l == old) oldfound = b
 			}
+			print b "\t" l
 		}
-		if (found != "") print found
-		else if (oldfound != "") print oldfound
-		else if (n == 1) print first
-		else exit 1
-	}' && return
-	echo "sfy-rex: $2 holds several panes and none is labelled $3" >&2
-	return 2
+	}'
 }
 
 start() {
@@ -244,12 +262,12 @@ open_window() {
 	ensure_session "$s" "$dir"
 	id=$(find_block "$s" "$w" "$label" "$old_label")
 	rc=$?
-	[ $rc -le 1 ] || exit 2
+	[ $rc -le $MISSING ] || exit $UNCLEAR
 	if [ $rc -eq 0 ]; then
 		process_state -b "$id"
 		rc=$?
 		[ $rc -ne 0 ] || { echo "sfy-rex start: $w already runs" >&2 && exit 1; }
-		[ $rc -eq 1 ] && "$rex" --autostart=false window close -s "$s" "$w" || exit 2
+		[ $rc -eq $MISSING ] && "$rex" --autostart=false window close -s "$s" "$w" || exit $UNCLEAR
 	fi
 	"$rex" window new -s "$s" "$w" -c "$dir" --keep-open --focus=false -- "$@" || exit
 	if ! id=$(find_block "$s" "$w" "$label") ||
@@ -329,19 +347,19 @@ alive() {
 process_state() {
 	out=$("$rex" --autostart=false block call "$@" process 2>&1)
 	rc=$?
-	case $out in *"not found"*) return 1 ;; esac
+	case $out in *"not found"*) return $MISSING ;; esac
 	if [ $rc -ne 0 ]; then
 		printf '%s\n' "$out" >&2
-		return 2
+		return $UNCLEAR
 	fi
 	# A live reply also holds "last_exit":null, so test for a live child
 	# first. A dead window kept open by --keep-open has a last_exit object and
 	# no child.
 	case $out in
 	*'"child":{'* | *'"child": {'*) return 0 ;;
-	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) return 1 ;;
+	*'"last_exit":{'* | *'"last_exit": {'* | *'"child":null'* | *'"child": null'*) return $MISSING ;;
 	esac
-	return 2
+	return $UNCLEAR
 }
 
 # lone_session SESSION succeeds when the session holds exactly one pane. When
@@ -364,7 +382,7 @@ lone_session() {
 stop() {
 	locate "$1"
 	rc=$?
-	[ $rc -ne 1 ] || echo "sfy-rex stop: $session is a shared session, so stop leaves it running" >&2
+	[ $rc -ne $MISSING ] || echo "sfy-rex stop: $session is a shared session, so stop leaves it running" >&2
 	[ $rc -eq 0 ] || exit $rc
 	case $kind in
 	block) exec "$rex" --autostart=false block close "$1" ;;
@@ -398,7 +416,7 @@ panes() {
 '
 	listed=$nl
 	if out=$("$rex" --autostart=false window ls -s tasks --json 2>/dev/null); then
-		listed=$listed$(printf '%s\n' "$out" | window_labels)$nl
+		listed=$listed$(printf '%s\n' "$out" | labels_of window | cut -f2)$nl
 	fi
 	for s in $(for n in "$@"; do
 		parse "$n"
@@ -407,29 +425,12 @@ panes() {
 		printf '%s\n' "$session"
 	done | sort -u); do
 		out=$("$rex" --autostart=false window ls -s "$s" --json 2>/dev/null) || continue
-		listed=$listed$(printf '%s\n' "$out" | window_labels)$nl
+		listed=$listed$(printf '%s\n' "$out" | labels_of window | cut -f2)$nl
 	done
 	for n in "$@"; do
 		parse "$n"
 		case $listed in *"$nl$factory/$agent$nl"* | *"$nl$prefix$agent$nl"*) printf '%s\n' "$n" ;; esac
 	done
-}
-
-# window_labels reads rex window ls --json on stdin and prints the label of
-# each window, one per line. The session and its blocks carry labels too, so
-# it takes only a label that directly follows a window_id, the order that
-# rex prints. test/fixtures/trust/rex-window-ls.json holds a real reply.
-window_labels() {
-	awk '{ s = s $0 } END {
-		re = "\"window_id\"[ \t]*:[ \t]*\"[^\"]*\"[ \t]*,[ \t]*\"label\"[ \t]*:[ \t]*\"[^\"]*\""
-		while (match(s, re)) {
-			m = substr(s, RSTART, RLENGTH)
-			s = substr(s, RSTART + RLENGTH)
-			sub(/"$/, "", m)
-			sub(/.*"/, "", m)
-			print m
-		}
-	}'
 }
 
 # show_main opens status.md above the main agent's pane first, then notes.md
@@ -465,14 +466,17 @@ show_main() {
 	# a session it lists with the default scope.
 	if [ -n "$scope" ]; then
 		# shellcheck disable=SC2086
-		labels=$("$rex" --autostart=false block ls $scope --json) || exit 1
+		listing=$("$rex" --autostart=false block ls $scope --json) || exit 1
 	elif [ -n "${REX_SESSION:-}" ]; then
-		labels=$("$rex" --autostart=false block ls -s "$REX_SESSION" --json) || exit 1
+		listing=$("$rex" --autostart=false block ls -s "$REX_SESSION" --json) || exit 1
 	else
-		labels=$("$rex" --autostart=false block ls --json) || exit 1
+		listing=$("$rex" --autostart=false block ls --json) || exit 1
 	fi
-	case $labels in *'"sfy-status"'*) ;; *) pane above sfy-status "$home/status.md" ;; esac
-	case $labels in *'"sfy-notes"'*) ;; *) pane right sfy-notes "$home/notes.md" ;; esac
+	nl='
+'
+	labels=$nl$(printf '%s\n' "$listing" | labels_of block | cut -f2)$nl
+	case $labels in *"${nl}sfy-status$nl"*) ;; *) pane above sfy-status "$home/status.md" ;; esac
+	case $labels in *"${nl}sfy-notes$nl"*) ;; *) pane right sfy-notes "$home/notes.md" ;; esac
 }
 
 # pane DIRECTION LABEL FILE. Prefers mdwatch by its installed path, because the
