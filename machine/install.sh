@@ -21,6 +21,8 @@
 #                      with this flag
 #   --no-slice         does nothing. It stays so old commands still run
 #   home              home folder to install into, defaults to $HOME
+# probe and install_slice assign HOME and home inside subshells on purpose.
+# shellcheck disable=SC2030,SC2031
 set -eu
 
 skills_url=https://github.com/JacobJNilsson/agent-workflow.git
@@ -89,9 +91,9 @@ machine_os() {
 # user_systemctl ARG... runs systemctl --user. The sfy process and a fresh
 # login may lack XDG_RUNTIME_DIR, which systemctl needs to find the user bus.
 user_systemctl() (
-	XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+	XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(probe id -u)}
 	export XDG_RUNTIME_DIR
-	systemctl --user "$@"
+	probe systemctl --user "$@"
 )
 
 # load_state UNIT prints the unit's LoadState, which is "loaded" when the user
@@ -102,9 +104,9 @@ load_state() {
 
 # probe CMD [ARG...] runs CMD in a subshell with the probe PATH (CHECK_PATH,
 # else PATH) and HOME set to the home argument. It returns the status of CMD.
-# Every command that inspects the machine goes through probe, and nothing
-# else does. A test sets CHECK_PATH to a folder of fakes, and a command that
-# skips probe would run the real tool.
+# Every command that inspects or changes the user manager, sfy or Rex goes
+# through probe, and nothing else does. A test sets CHECK_PATH to a folder of
+# fakes, and a command that skips probe would run the real tool.
 probe() (
 	PATH=${CHECK_PATH:-$PATH}
 	HOME=$home
@@ -157,7 +159,7 @@ unit_skip_reason() {
 	os=$(machine_os)
 	if [ "$os" != Linux ]; then
 		echo "this is $os, not Linux"
-	elif ! command -v systemctl >/dev/null 2>&1; then
+	elif ! on_path systemctl; then
 		echo "systemctl is not on PATH"
 	elif [ "$home" != "${HOME:-}" ]; then
 		echo "the user manager reads units only from \$HOME, not $home"
@@ -190,7 +192,7 @@ install_slice() {
 		[ "$state" = loaded ] || slice_fail "$unit has LoadState '$state', not loaded"
 	done
 
-	out=$("$home/.local/bin/sfy-slice" cat /proc/self/cgroup 2>&1) || slice_fail "sfy-slice failed: $out"
+	out=$(probe "$home/.local/bin/sfy-slice" cat /proc/self/cgroup 2>&1) || slice_fail "sfy-slice failed: $out"
 	case $out in
 	*/sfy.slice/sfy-agents.slice/*) ;;
 	*) slice_fail "sfy-slice ran a command outside sfy-agents.slice. It needs systemd 254 or newer. Its cgroup: $out" ;;
@@ -203,7 +205,14 @@ install_slice() {
 	mkdir "$tmphome/.sfy"
 	cp "$repo/machine/agents.toml" "$tmphome/.sfy/config.toml"
 	st=0
-	out=$(cd "$tmphome" && env -u SFY_NAME_PREFIX HOME="$tmphome" SFY_HOME="$tmphome/.sfy" sfy config 2>&1) || st=$?
+	out=$(
+		cd "$tmphome"
+		unset SFY_NAME_PREFIX
+		SFY_HOME=$tmphome/.sfy
+		export SFY_HOME
+		home=$tmphome
+		probe sfy config 2>&1
+	) || st=$?
 	rm -rf "$tmphome"
 	trap - EXIT
 	[ "$st" = 0 ] || slice_fail "sfy config refused agent_prefix, so upgrade sfy to v0.12.0 or newer: $out"
@@ -332,7 +341,7 @@ sfy_has_bases() {
 # rex_found succeeds when bin/sfy-rex finds a Rex CLI. It uses the copy in
 # this repo, so it works before install.sh links the script.
 rex_found() {
-	probe /bin/sh "$here/../bin/sfy-rex" which >/dev/null 2>&1
+	rex_bin >/dev/null
 }
 
 # apparmor_ok succeeds unless AppArmor blocks user namespaces and no bwrap
@@ -371,15 +380,15 @@ gh_workflow() {
 slice_ok() {
 	on_path systemctl || return 0
 	[ -e "$home/.sfy/config.d/60-lagom-agents.toml" ] && [ -x "$home/.local/bin/sfy-slice" ] || return 1
-	[ "$(probe load_state sfy.slice)" = loaded ] && [ "$(probe load_state sfy-agents.slice)" = loaded ]
+	[ "$(load_state sfy.slice)" = loaded ] && [ "$(load_state sfy-agents.slice)" = loaded ]
 }
 
 # rex_weight_ok succeeds when systemctl is missing, when rex.service is not
 # loaded, or when rex.service reads this home's drop-in.
 rex_weight_ok() {
 	on_path systemctl || return 0
-	[ "$(probe load_state rex.service)" = loaded ] || return 0
-	probe rex_dropin_applied
+	[ "$(load_state rex.service)" = loaded ] || return 0
+	rex_dropin_applied
 }
 
 # rex_resume_off succeeds when no Rex is found (another row reports that),
@@ -445,8 +454,10 @@ requirements() {
 # Test hooks:
 #   CHECK_OS      overrides uname -s.
 #   APPARMOR_DIR  overrides /etc/apparmor.d.
-#   CHECK_PATH    is the PATH that the probes search and run with. It defaults
-#                 to PATH. The script itself always runs on PATH.
+#   CHECK_PATH    is the PATH that probe searches and runs with: the checks,
+#                 the systemctl, sfy-slice, sfy and rex calls of the install,
+#                 and the id call that finds the user bus. It defaults to
+#                 PATH. The script itself always runs on PATH.
 run_check() {
 	missing=0
 	miss() {
