@@ -168,9 +168,59 @@ unit_skip_reason() {
 	fi
 }
 
+# slice_problem prints why agents cannot run in sfy-agents.slice and succeeds.
+# It prints nothing and fails when they can: both units load, sfy-slice runs a
+# command in the slice, and sfy accepts agent_prefix. Call it in a command
+# substitution, so its trap removes the temporary home when the subshell ends.
+slice_problem() {
+	for unit in sfy.slice sfy-agents.slice; do
+		state=$(load_state "$unit") || true
+		if [ "$state" != loaded ]; then
+			echo "$unit has LoadState '$state', not loaded"
+			return 0
+		fi
+	done
+
+	if ! out=$(probe "$home/.local/bin/sfy-slice" cat /proc/self/cgroup 2>&1); then
+		echo "sfy-slice failed: $out"
+		return 0
+	fi
+	case $out in
+	*/sfy.slice/sfy-agents.slice/*) ;;
+	*)
+		echo "sfy-slice ran a command outside sfy-agents.slice. It needs systemd 254 or newer. Its cgroup: $out"
+		return 0
+		;;
+	esac
+
+	# sfy config reads only config files. A temporary home keeps the real
+	# factories' settings out of the test.
+	if ! tmphome=$(mktemp -d); then
+		echo "cannot make a temporary home"
+		return 0
+	fi
+	trap 'rm -rf "$tmphome"' EXIT
+	mkdir "$tmphome/.sfy"
+	cp "$repo/machine/agents.toml" "$tmphome/.sfy/config.toml"
+	st=0
+	out=$(
+		cd "$tmphome"
+		unset SFY_NAME_PREFIX
+		SFY_HOME=$tmphome/.sfy
+		export SFY_HOME
+		home=$tmphome
+		probe sfy config 2>&1
+	) || st=$?
+	if [ "$st" != 0 ]; then
+		echo "sfy config refused agent_prefix, so upgrade sfy to v0.12.0 or newer: $out"
+		return 0
+	fi
+	return 1
+}
+
 # install_slice makes sfy run every agent and Check in sfy-agents.slice. It
 # links machine/agents.toml, which turns agent_prefix on, last and only after
-# each probe passes. It skips a home that unit_skip_reason rejects.
+# slice_problem finds nothing. It skips a home that unit_skip_reason rejects.
 install_slice() {
 	if reason=$(unit_skip_reason); then
 		echo "skipped: agents run in no slice, because $reason"
@@ -187,35 +237,9 @@ install_slice() {
 	done
 
 	user_systemctl daemon-reload || slice_fail "systemctl --user daemon-reload failed"
-	for unit in sfy.slice sfy-agents.slice; do
-		state=$(load_state "$unit") || true
-		[ "$state" = loaded ] || slice_fail "$unit has LoadState '$state', not loaded"
-	done
-
-	out=$(probe "$home/.local/bin/sfy-slice" cat /proc/self/cgroup 2>&1) || slice_fail "sfy-slice failed: $out"
-	case $out in
-	*/sfy.slice/sfy-agents.slice/*) ;;
-	*) slice_fail "sfy-slice ran a command outside sfy-agents.slice. It needs systemd 254 or newer. Its cgroup: $out" ;;
-	esac
-
-	# sfy config reads only config files. A temporary home keeps the real
-	# factories' settings out of the test.
-	tmphome=$(mktemp -d) || slice_fail "cannot make a temporary home"
-	trap 'rm -rf "$tmphome"' EXIT
-	mkdir "$tmphome/.sfy"
-	cp "$repo/machine/agents.toml" "$tmphome/.sfy/config.toml"
-	st=0
-	out=$(
-		cd "$tmphome"
-		unset SFY_NAME_PREFIX
-		SFY_HOME=$tmphome/.sfy
-		export SFY_HOME
-		home=$tmphome
-		probe sfy config 2>&1
-	) || st=$?
-	rm -rf "$tmphome"
-	trap - EXIT
-	[ "$st" = 0 ] || slice_fail "sfy config refused agent_prefix, so upgrade sfy to v0.12.0 or newer: $out"
+	if problem=$(slice_problem); then
+		slice_fail "$problem"
+	fi
 
 	link "$repo/machine/agents.toml" "$home/.sfy/config.d/60-lagom-agents.toml" || slice_fail "cannot link agents.toml"
 	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
@@ -375,12 +399,14 @@ gh_workflow() {
 	return 1
 }
 
-# slice_ok succeeds when systemctl is missing, or when agents run in
-# sfy-agents.slice: the config link and the script exist and both units load.
+# slice_ok succeeds when systemctl is missing, or when the config link exists
+# and slice_problem finds nothing.
 slice_ok() {
 	on_path systemctl || return 0
-	[ -e "$home/.sfy/config.d/60-lagom-agents.toml" ] && [ -x "$home/.local/bin/sfy-slice" ] || return 1
-	[ "$(load_state sfy.slice)" = loaded ] && [ "$(load_state sfy-agents.slice)" = loaded ]
+	[ -e "$home/.sfy/config.d/60-lagom-agents.toml" ] || return 1
+	if problem=$(slice_problem); then
+		return 1
+	fi
 }
 
 # rex_weight_ok succeeds when systemctl is missing, when rex.service is not
