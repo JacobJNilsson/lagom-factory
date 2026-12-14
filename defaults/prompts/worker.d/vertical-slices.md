@@ -1,0 +1,1 @@
+../shared/vertical-slices.md
