@@ -269,6 +269,26 @@ tmux capture-pane -p -J -t =worker-t3:" pending --json
 expect_out "tmux pending JSON" '[{"agent":"worker-t1","folder":"/home/user/src/example-repo"}]'
 cp "$screens/prompt.txt" "$tmp/screen/worker-t1"
 run "tmux accept refused when the dialog is gone" 1 "tmux capture-pane -p -J -t =worker-t1:" accept worker-t1 /home/user/src/example-repo
+
+# A factory with a prefix names its tmux sessions <prefix><agent>. The session
+# of the default factory, worker-t1, is another factory's pane.
+config_json tmux lfy-app-
+status worker-t1
+cp "$screens/dialog.txt" "$tmp/screen/lfy-app-worker-t1"
+run "tmux pending finds the prefixed session" 0 "tmux list-sessions -F #{session_name}
+tmux capture-pane -p -J -t =lfy-app-worker-t1:" pending
+expect_out "tmux pending prints the agent without the prefix" "worker-t1	/home/user/src/example-repo"
+run "tmux accept presses Enter in the prefixed session" 0 "tmux capture-pane -p -J -t =lfy-app-worker-t1:
+tmux send-keys -t =lfy-app-worker-t1: Enter" accept worker-t1 /home/user/src/example-repo
+cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
+run "tmux accept never names the session of the default factory" 0 "tmux capture-pane -p -J -t =lfy-app-worker-t1:
+tmux send-keys -t =lfy-app-worker-t1: Enter" accept worker-t1 /home/user/src/example-repo
+SFY_CONFIG_FAIL=1
+export SFY_CONFIG_FAIL
+run "tmux accept without a known prefix calls no tmux" 3 "" accept worker-t1 /home/user/src/example-repo --multiplexer tmux
+unset SFY_CONFIG_FAIL
+rm "$tmp/screen/lfy-app-worker-t1"
+status worker-t1 review-t2-1 worker-t3
 config_json "" ""
 # A config.toml in the factory folder no longer decides. sfy config does.
 printf 'multiplexer = "tmux"\n' >"$sfy_home/config.toml"
