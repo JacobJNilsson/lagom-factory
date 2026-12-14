@@ -54,6 +54,44 @@ fake sysctl 'echo 1'
 fake git 'if [ "$3" = user.name ]; then echo n; else echo e; fi'
 fake gh '[ "$HOME" = "'"$tmp"'/home" ] && echo "Token scopes: repo, workflow" >&2; exit 0'
 printf 'profile\n' > "$tmp/aa/bwrap"
+
+# A machine that never ran install.sh lacks the links. The tmux check does not
+# need the Rex templates, so it reports only the commands.
+out=$(run) && st=0 || st=$?
+expect "machine without links exits 1" 1 $st
+has "MISSING: the lagom commands are not linked into ~/.local/bin" "$out"
+has "fix: ./install.sh" "$out"
+has "MISSING: the Rex templates are not linked" "$out"
+has "fix: ./install.sh --rex" "$out"
+fake tmux
+out=$(run --multiplexer tmux) && st=0 || st=$?
+has "MISSING: the lagom commands are not linked" "$out"
+lacks "Rex templates" "$out"
+
+/bin/sh "$here/../install.sh" --rex "$tmp/home" >/dev/null
+out=$(run --multiplexer tmux) && st=0 || st=$?
+expect "tmux check with the commands linked exits 0" 0 $st
+rm "$tmp/home/.sfy/config.d/50-lagom-rex.toml"
+out=$(run --multiplexer tmux) && st=0 || st=$?
+expect "tmux check without the Rex templates exits 0" 0 $st
+out=$(run) && st=0 || st=$?
+expect "rex check without the Rex templates exits 1" 1 $st
+has "MISSING: the Rex templates are not linked" "$out"
+lacks "the lagom commands" "$out"
+/bin/sh "$here/../install.sh" --rex "$tmp/home" >/dev/null
+
+# One missing link fails the commands row, and a dangling link counts as missing.
+rm "$tmp/home/.local/bin/lfy"
+out=$(run) && st=0 || st=$?
+expect "a missing command link exits 1" 1 $st
+has "MISSING: the lagom commands are not linked" "$out"
+ln -s "$tmp/gone" "$tmp/home/.local/bin/lfy"
+out=$(run) && st=0 || st=$?
+expect "a dangling command link exits 1" 1 $st
+rm "$tmp/home/.local/bin/lfy"
+/bin/sh "$here/../install.sh" --rex "$tmp/home" >/dev/null
+rm "$tmp/bin/tmux"
+
 out=$(run) && st=0 || st=$?
 expect "healthy machine exits 0" 0 $st
 has "nothing is missing" "$out"
