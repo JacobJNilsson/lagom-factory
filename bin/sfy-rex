@@ -492,8 +492,6 @@ usage() {
 	exit 64
 }
 
-# With SFY_REX_SOURCE set, a test sources this file to call its functions.
-[ -z "${SFY_REX_SOURCE:-}" ] || return 0
 [ $# -ge 1 ] || usage
 cmd=$1
 shift

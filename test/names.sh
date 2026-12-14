@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs bin/sfy-rex against a fake rex that records its calls. Every call passes
-# the flags that sfy builds from its template values. Checks where each agent's
-# pane is, that a lead pane address reaches only that pane, how alive maps
+# Runs bin/sfy-rex against test/fake/rex, which records its calls. Every call
+# passes the flags that sfy builds from its template values. Checks where each
+# agent's pane is, that a lead pane address reaches only that pane, how alive maps
 # replies to exit codes, that escape refuses sfy and a session address, what
 # capture, enter and panes do, that a call without the flags exits with 64, and
 # how the script finds rex, including which.
@@ -10,31 +10,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/sfy-rex
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/bin" "$tmp/empty" "$tmp/home" "$tmp/panes"
+mkdir "$tmp/empty" "$tmp/home" "$tmp/panes"
 unset SFY_HOME
-
-# window new keeps one file per window in $PANES/<session>. block ls with -w
-# prints that file, or rex's error for a missing window.
-cat > "$tmp/bin/rex" <<'STUB'
-#!/bin/sh
-echo "$*" >> "$CALLS"
-s= w=
-for a; do
-  case $prev in -s) s=$a ;; -w) w=$a ;; esac
-  prev=$a
-done
-case "$*" in
-  "window new -s "*) mkdir -p "$(dirname "$PANES/$4/$5")"; cp "$ONE_PANE" "$PANES/$4/$5" ;;
-  *"window ls "*) printf '%s\n' "${WINDOW_LS_OUT:-}"; exit "${WINDOW_LS_RC:-0}" ;;
-  *"block call "*) printf '%s\n' "${BLOCK_OUT:-}"; exit "${BLOCK_RC:-0}" ;;
-  *"block ls "*" -w "*)
-    [ -f "$PANES/$s/$w" ] || { echo "Error: window target \"$w\" not found"; exit 3; }
-    cat "$PANES/$s/$w"
-    ;;
-  *"block ls "*) printf '%s\n' "${BLOCK_LS_OUT:-}"; exit "${BLOCK_LS_RC:-0}" ;;
-esac
-STUB
-chmod +x "$tmp/bin/rex"
 
 fail=0
 # run DESCRIPTION EXPECTED-CALLS EXPECTED-RC SUBCOMMAND ARGS...
@@ -53,7 +30,7 @@ run() {
   esac
   : > "$tmp/calls"
   rc=0
-  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" PANES="$tmp/panes" \
+  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$here/fake:$PATH" PANES="$tmp/panes" \
     ONE_PANE="$here/fixtures/rex/block-ls-one-unlabelled.json" \
     sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
   got=$(cat "$tmp/calls")
@@ -129,7 +106,7 @@ block:03' run "stop $a: three panes" "$ls_call" 1 stop $a
 BLOCK_LS_OUT='' run "stop $a: no pane" "$ls_call" 1 stop $a
 BLOCK_LS_RC=1 BLOCK_LS_OUT=block:01 run "stop $a: block ls fails" "$ls_call" 1 stop $a
 rc=0
-err=$(CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" BLOCK_LS_OUT='block:01
+err=$(CALLS="$tmp/calls" HOME="$tmp/home" PATH="$here/fake:$PATH" BLOCK_LS_OUT='block:01
 block:02' sh "$script" stop --factory x --agent lead --kind lead $a 2>&1) || rc=$?
 if [ "$rc" = 1 ] && [ "$err" = "sfy-rex stop: $a holds other panes, so stop leaves it running" ]; then
   echo "ok   stop $a: message for a shared session"; else
@@ -373,7 +350,7 @@ for args in "send acme-worker-t1 hello" "alive acme-worker-t1" "stop acme-worker
   "capture acme-worker-t1" "enter acme-worker-t1" "panes acme-worker-t1"; do
   rc=0
   # shellcheck disable=SC2086
-  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$tmp/bin:$PATH" sh "$script" $args >/dev/null 2>&1 || rc=$?
+  CALLS="$tmp/calls" HOME="$tmp/home" PATH="$here/fake:$PATH" sh "$script" $args >/dev/null 2>&1 || rc=$?
   if [ "$rc" = 64 ] && [ ! -s "$tmp/calls" ]; then echo "ok   $args without flags exits 64"; else
     echo "FAIL $args without flags: rc=$rc calls='$(cat "$tmp/calls")'"; fail=1; fi
 done
@@ -398,8 +375,8 @@ CALLS="$tmp/calls" PATH="$tmp/empty" HOME="$tmp/home" /bin/sh "$script" stop --f
 if [ "$(cat "$tmp/calls")" = mac ]; then echo "ok   rex falls back to the Mac app bundle"; else
   echo "FAIL Mac fallback: '$(cat "$tmp/calls")'"; fail=1; fi
 # which prints the path that the lookup finds.
-got=$(PATH="$tmp/bin" HOME="$tmp/home" /bin/sh "$script" which)
-if [ "$got" = "$tmp/bin/rex" ]; then echo "ok   which prints the rex on the PATH"; else
+got=$(PATH="$here/fake" HOME="$tmp/home" /bin/sh "$script" which)
+if [ "$got" = "$here/fake/rex" ]; then echo "ok   which prints the rex on the PATH"; else
   echo "FAIL which on PATH: '$got'"; fail=1; fi
 got=$(PATH="$tmp/empty" HOME="$tmp/home" /bin/sh "$script" which)
 if [ "$got" = "$mac/rex" ]; then echo "ok   which prints the Mac app bundle path"; else

@@ -76,7 +76,7 @@ run() {
   : >"$tmp/calls"
   rc=0
   CALLS="$tmp/calls" SCREENS="$tmp/screen" SFY_HOME="$sfy_home" HOME="$tmp/home" \
-    PATH="$tmp/bin:$PATH" sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    PATH="$tmp/bin:$here/fake:$PATH" sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
   got=$(cat "$tmp/calls")
   if [ "$rc" = "$wantrc" ] && [ "$got" = "$want" ]; then
     ok "$desc"
@@ -282,28 +282,21 @@ script=$tmp/app/bin/lagom-trust
 status worker-t1 review-t2-1 worker-t3
 
 # The real sfy-rex runs with a fake rex, so a mismatch between the arguments of
-# pane and the ones that sfy-rex takes shows. The fake rex answers block ls
-# with the reply of one labelled block and capture with a trust dialog.
-mkdir "$tmp/joined"
+# pane and the ones that sfy-rex takes shows. The fake rex of test/fake answers
+# block ls with the reply of one labelled block and capture with a trust dialog.
+mkdir "$tmp/joined" "$tmp/panes"
 cp "$here/../bin/lagom-trust" "$here/../bin/sfy-rex" "$tmp/joined"
-cat >"$tmp/bin/rex" <<'STUB'
-#!/bin/sh
-echo "rex $*" >>"$CALLS"
-case " $* " in
-*" block ls "*) cat "$FIXTURES/rex/block-ls-one-labelled.json" ;;
-*" capture "*) cat "$FIXTURES/trust/dialog.txt" ;;
-esac
-STUB
-chmod +x "$tmp/bin/rex"
-FIXTURES=$here/fixtures
-export FIXTURES
+mkdir -p "$tmp/panes/tasks/sfy"
+cp "$here/fixtures/rex/block-ls-one-labelled.json" "$tmp/panes/tasks/sfy/worker-t1"
+PANES=$tmp/panes CAPTURE_OUT=$(cat "$here/fixtures/trust/dialog.txt")
+export PANES CAPTURE_OUT
 script=$tmp/joined/lagom-trust
 block=block:00000000-0000-7000-8000-000000000001
-look="rex --autostart=false block ls -s tasks -w sfy/worker-t1 --json"
+look="--autostart=false block ls -s tasks -w sfy/worker-t1 --json"
 run "accept sends one send-key to the block of the real sfy-rex" 0 "$look
-rex --autostart=false capture -s tasks -b $block --unwrap --trim
+--autostart=false capture -s tasks -b $block --unwrap --trim
 $look
-rex --autostart=false send-key -b $block enter" accept worker-t1 /home/user/src/example-repo
+--autostart=false send-key -b $block enter" accept worker-t1 /home/user/src/example-repo
 script=$tmp/app/bin/lagom-trust
 
 # --- sync and add
