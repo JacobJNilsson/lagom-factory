@@ -4,8 +4,9 @@
 # agent_prefix on only after every probe passes. They also test that the
 # install links the Rex drop-in and never starts, stops or restarts a unit.
 # Fakes on PATH stand in for
-# systemctl, systemd-run, sfy, id and uname, so no test reaches the real user
-# manager.
+# systemctl, systemd-run, sfy and id, found through CHECK_PATH. A failing copy of
+# each tool sits first on the normal PATH and logs its call, so a call that
+# skips probe fails the test and cannot reach the real user manager.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -29,13 +30,19 @@ if ! python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv
 fi
 [ -S "$bus/bus" ] || { echo "FAIL cannot make a socket for the bus"; exit 1; }
 
-# core holds the real tools that install.sh needs, and nothing from systemd.
-mkdir "$tmp/bin" "$tmp/core"
-for t in sh dirname readlink ln mkdir mv rm cp mktemp env cat; do
-	ln -s "$(command -v "$t")" "$tmp/core/$t"
+# tools holds the real tools that the fakes need. It ends CHECK_PATH.
+mkdir "$tmp/bin" "$tmp/tools" "$tmp/guard"
+for t in sh env cat; do
+	ln -s "$(command -v "$t")" "$tmp/tools/$t"
 done
+# The guard fails and logs. The install must reach these tools only through
+# CHECK_PATH, which lists the fakes in $tmp/bin.
+for t in systemctl systemd-run sfy rex; do
+	printf '#!/bin/sh\necho "%s $*" >> "%s/stray"\nexit 1\n' "$t" "$tmp" > "$tmp/guard/$t"
+	chmod +x "$tmp/guard/$t"
+done
+PATH="$tmp/guard:$PATH"
 fake id 'echo 4242'
-fake uname 'echo "${FAKE_OS:-Linux}"'
 # systemd-run records its argv and environment, then runs the words after --.
 fake systemd-run 'echo systemd-run >> "'"$tmp"'/calls"
 printf "%s\n" "$@" > "'"$tmp"'/argv"
@@ -113,7 +120,7 @@ dropin=$h/.config/systemd/user/rex.service.d/50-lagom.conf
 run_install() {
 	rm -f "$tmp/calls"
 	HOME=$h XDG_RUNTIME_DIR=$bus FAKE_CGROUP=${FAKE_CGROUP:-$good} SFY_NAME_PREFIX=x \
-		PATH="$tmp/bin:$tmp/core" sh "$repo/machine/install.sh" --no-tools --no-skills "$@" 2>&1
+		CHECK_PATH="$tmp/bin:$tmp/tools" CHECK_OS=${FAKE_OS:-Linux} sh "$repo/machine/install.sh" --no-tools --no-skills "$@" 2>&1
 }
 install() { run_install --slice "$@"; }
 
@@ -202,5 +209,8 @@ for flag in "" --no-slice; do
 	case $out in *linked:*) bad "$name linked: $out" ;; *) ok "$name links nothing" ;; esac
 	[ ! -e "$tmp/calls" ] && ok "$name calls no fake" || bad "$name called: $(cat "$tmp/calls")"
 done
+
+# No call skipped probe.
+if [ -e "$tmp/stray" ]; then bad "stray calls: $(cat "$tmp/stray")"; else ok "no call reached a tool outside CHECK_PATH"; fi
 
 exit $fail

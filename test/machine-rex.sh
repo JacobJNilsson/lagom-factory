@@ -14,11 +14,16 @@ bad() { echo "FAIL $1"; fail=1; }
 expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got $3, want $2"; fi; }
 has() { case $2 in *"$1"*) ok "output has: $1" ;; *) bad "output lacks: $1 in: $2" ;; esac; }
 
-# core holds the real tools that install.sh needs. bin holds the fake rex.
-mkdir "$tmp/bin" "$tmp/core"
-for t in sh dirname readlink ln mkdir mv rm cat grep awk; do
-	ln -s "$(command -v "$t")" "$tmp/core/$t"
+# bin holds the fake rex. tools holds the real tools that the fake needs and
+# ends CHECK_PATH. guard holds a rex that fails and logs, so a call that skips
+# probe fails the test.
+mkdir "$tmp/bin" "$tmp/tools" "$tmp/guard"
+for t in sh env cat; do
+	ln -s "$(command -v "$t")" "$tmp/tools/$t"
 done
+printf '#!/bin/sh\necho "rex $*" >> "%s/stray"\nexit 1\n' "$tmp" > "$tmp/guard/rex"
+chmod +x "$tmp/guard/rex"
+PATH="$tmp/guard:$PATH"
 # The fake rex logs each call. With OLD_REX set it acts like a Rex without
 # rex.set and rejects every config file.
 printf '#!/bin/sh\necho "rex $*" >> "%s/calls"\n[ -z "${OLD_REX:-}" ]\n' "$tmp" > "$tmp/bin/rex"
@@ -27,7 +32,7 @@ chmod +x "$tmp/bin/rex"
 h=$tmp/home
 init=$h/.config/rex/init.lua
 install() {
-	HOME=$h PATH="$tmp/bin:$tmp/core" sh "$repo/machine/install.sh" --no-tools --no-skills --no-slice 2>&1
+	HOME=$h CHECK_PATH="$tmp/bin:$tmp/tools" CHECK_OS=Linux sh "$repo/machine/install.sh" --no-tools --no-skills --no-slice 2>&1
 }
 block='-- BEGIN lagom-factory: machine/install.sh writes this block
 require("lagom")
@@ -95,5 +100,7 @@ rm "$tmp/bin/rex"
 out=$(install) || bad "install without rex failed: $out"
 has "skipped: Rex keeps its Claude resume rule" "$out"
 [ ! -e "$h/.config/rex" ] && ok "no Rex writes no config" || bad "no Rex wrote $h/.config/rex"
+
+if [ -e "$tmp/stray" ]; then bad "stray calls: $(cat "$tmp/stray")"; else ok "no call reached a rex outside CHECK_PATH"; fi
 
 exit $fail
