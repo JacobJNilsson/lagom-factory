@@ -331,6 +331,22 @@ $(look worker-t7)
 rex --autostart=false send-key -b block:worker-t7 enter" accept worker-t7 /home/user/src/example-repo
 rm -r "$tmp/screen/tasks"
 
+# A link in another folder, as install.sh makes, finds both adapters in the
+# folder of the real script.
+mkdir "$tmp/linked"
+ln -s "$script" "$tmp/linked/lagom-trust"
+script=$tmp/linked/lagom-trust
+status worker-t1
+cp "$screens/dialog.txt" "$tmp/screen/worker-t1"
+run "a linked lagom-trust finds sfy-rex" 0 "$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
+config_json tmux ""
+run "a linked lagom-trust finds sfy-tmux" 0 "tmux capture-pane -p -J -t =worker-t1:
+tmux send-keys -t =worker-t1: Enter" accept worker-t1 /home/user/src/example-repo
+config_json rex ""
+script=$here/../bin/lagom-trust
+status worker-t1 review-t2-1 worker-t3
+
 # --- sync and add
 
 # The scratch file is not named .claude.json, so no test can touch the real one.

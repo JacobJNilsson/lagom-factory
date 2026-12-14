@@ -1,0 +1,53 @@
+#!/bin/sh
+# The tmux adapter of lagom-trust, which is its only caller. bin/sfy-rex is the
+# other adapter, and both take the same commands.
+#
+# Usage:
+#   sfy-tmux capture --prefix P NAME
+#   sfy-tmux enter --prefix P NAME
+#   sfy-tmux panes --prefix P NAME...
+#
+# The pane of an agent is the active pane of the tmux session <P><agent>. NAME
+# may carry the prefix P already. The prefix is required, because without it a
+# bare name could be the session of another factory. P may be empty.
+#
+# capture prints the screen of NAME's pane, with soft-wrapped lines joined, so a
+# long folder stays on one line. enter presses Enter in it. Both exit 1 when
+# tmux fails, for example because the session does not exist. panes prints
+# each NAME that has a session, one per line. It prints nothing and exits 0
+# when tmux has no server. Anything else prints the usage and exits 64.
+
+EX_USAGE=64
+
+usage() {
+	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME..." >&2
+	exit $EX_USAGE
+}
+
+# session NAME prints the tmux session of the agent NAME.
+session() {
+	printf '%s\n' "$prefix${1#"$prefix"}"
+}
+
+[ $# -ge 3 ] || usage
+[ "$2" = --prefix ] || usage
+cmd=$1 prefix=$3
+shift 3
+case $cmd in
+capture)
+	[ $# -eq 1 ] || usage
+	tmux capture-pane -p -J -t "=$(session "$1"):"
+	;;
+enter)
+	[ $# -eq 1 ] || usage
+	tmux send-keys -t "=$(session "$1"):" Enter
+	;;
+panes)
+	sessions=$(tmux list-sessions -F '#{session_name}' 2>/dev/null) || exit 0
+	for a in "$@"; do
+		printf '%s\n' "$sessions" | grep -Fqx -- "$(session "$a")" && printf '%s\n' "$a"
+	done
+	exit 0
+	;;
+*) usage ;;
+esac
