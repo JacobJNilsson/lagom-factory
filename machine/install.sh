@@ -242,6 +242,17 @@ install_slice() {
 	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
 }
 
+# slice_ok succeeds when systemctl is missing, or when the slice and config
+# links exist and slice_problem finds nothing.
+slice_ok() {
+	on_path systemctl || return 0
+	group_installed "$home" slice || return 1
+	group_installed "$home" slice-config || return 1
+	if problem=$(slice_problem); then
+		return 1
+	fi
+}
+
 # rex_dropin_applied succeeds when the user manager reads this home's drop-in
 # for rex.service. DropInPaths lists the drop-in files, split by spaces.
 rex_dropin_applied() {
@@ -273,6 +284,14 @@ install_rex_weight() {
 		return 0
 	fi
 	rex_dropin_applied || rex_fail "rex.service does not list $rex_dropin in DropInPaths"
+}
+
+# rex_weight_ok succeeds when systemctl is missing, when rex.service is not
+# loaded, or when rex.service reads this home's drop-in.
+rex_weight_ok() {
+	on_path systemctl || return 0
+	[ "$(load_state rex.service)" = loaded ] || return 0
+	rex_dropin_applied
 }
 
 # rex_bin prints the Rex CLI that bin/sfy-rex finds, and fails when there is
@@ -344,6 +363,22 @@ install_rex_resume() {
 	fi
 }
 
+# rex_resume_off succeeds when no Rex is found (another row reports that),
+# when this Rex has no resume rules, or when rex config check lists the
+# Claude rule as removed. It prints a note for a Rex without resume rules.
+rex_resume_off() {
+	rex=$(rex_bin) || return 0
+	if ! rex_resume_rules "$rex"; then
+		echo "note: this Rex has no resume rules, so it cannot resume Claude"
+		return 0
+	fi
+	out=$(probe "$rex" config check "$rex_dir/init.lua" 2>&1) || return 1
+	case $out in
+	*"claude removed"*) return 0 ;;
+	esac
+	return 1
+}
+
 # The probes. Each succeeds when its requirement holds. All of them go
 # through probe.
 
@@ -402,41 +437,6 @@ gh_workflow() {
 	out=$(probe gh auth status 2>&1 || true)
 	case $out in
 	*workflow*) return 0 ;;
-	esac
-	return 1
-}
-
-# slice_ok succeeds when systemctl is missing, or when the slice and config
-# links exist and slice_problem finds nothing.
-slice_ok() {
-	on_path systemctl || return 0
-	group_installed "$home" slice || return 1
-	group_installed "$home" slice-config || return 1
-	if problem=$(slice_problem); then
-		return 1
-	fi
-}
-
-# rex_weight_ok succeeds when systemctl is missing, when rex.service is not
-# loaded, or when rex.service reads this home's drop-in.
-rex_weight_ok() {
-	on_path systemctl || return 0
-	[ "$(load_state rex.service)" = loaded ] || return 0
-	rex_dropin_applied
-}
-
-# rex_resume_off succeeds when no Rex is found (another row reports that),
-# when this Rex has no resume rules, or when rex config check lists the
-# Claude rule as removed. It prints a note for a Rex without resume rules.
-rex_resume_off() {
-	rex=$(rex_bin) || return 0
-	if ! rex_resume_rules "$rex"; then
-		echo "note: this Rex has no resume rules, so it cannot resume Claude"
-		return 0
-	fi
-	out=$(probe "$rex" config check "$rex_dir/init.lua" 2>&1) || return 1
-	case $out in
-	*"claude removed"*) return 0 ;;
 	esac
 	return 1
 }
