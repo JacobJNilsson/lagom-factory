@@ -365,6 +365,16 @@ rex_found() {
 	rex_bin >/dev/null
 }
 
+# commands_linked succeeds when every lagom command is linked into the home.
+commands_linked() {
+	group_installed "$home" commands
+}
+
+# rex_templates_linked succeeds when the Rex templates are linked into the home.
+rex_templates_linked() {
+	group_installed "$home" rex-templates
+}
+
 # apparmor_ok succeeds unless AppArmor blocks user namespaces and no bwrap
 # profile exists.
 apparmor_ok() {
@@ -448,6 +458,12 @@ requirements() {
 			"install the Rex app, which bin/sfy-rex finds in its app bundle, or run this check with --multiplexer tmux"
 		printf '%s|%s|%s|%s\n' "rex_resume_off" "Rex can resume Claude sessions on its own" \
 			"machine/install.sh" "machine/install.sh"
+	fi
+	printf '%s|%s|%s|%s\n' "commands_linked" "the lagom commands are not linked into ~/.local/bin" \
+		"./install.sh" "./install.sh"
+	if [ "$mux" = rex ]; then
+		printf '%s|%s|%s|%s\n' "rex_templates_linked" "the Rex templates are not linked" \
+			"./install.sh --rex" "./install.sh --rex"
 	fi
 	printf '%s|%s|%s|%s\n' "on_path claude" "claude is not on PATH" \
 		"install Claude Code, then: sudo ln -s $home/.local/bin/claude /usr/local/bin/claude" \
