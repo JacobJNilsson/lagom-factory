@@ -441,52 +441,62 @@ rex_resume_off() {
 	return 1
 }
 
-# requirements prints the table that run_check reads, one row per line:
-#   probe|message|linux fix|darwin fix
-# An empty fix means that OS does not need the row. No field may contain "|".
-# The probe field is a function name and at most one argument without spaces.
-# It reads $home, $here and $mux.
+# row PROBE MESSAGE LINUX_FIX DARWIN_FIX [INSTALL] prints one line of the table.
+row() {
+	printf '%s|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "${5:-}"
+}
+
+# requirements prints the table that run_check and run_install read, one row
+# per line:
+#   probe|message|linux fix|darwin fix|install step
+# An empty fix means that OS does not need the row for --check. The install
+# step is a function name, or empty when the install has nothing to do for the
+# row. No field may contain "|". The probe field is a function name and at most
+# one argument without spaces. It reads $home, $here, $mux, $slice and $check.
 requirements() {
 	apt_sandbox="sudo apt install bubblewrap socat"
-	printf '%s|%s|%s|%s\n' "on_path bwrap" "bwrap is not on PATH" "$apt_sandbox" ""
-	printf '%s|%s|%s|%s\n' "on_path socat" "socat is not on PATH" "$apt_sandbox" ""
+	row "on_path bwrap" "bwrap is not on PATH" "$apt_sandbox" ""
+	row "on_path socat" "socat is not on PATH" "$apt_sandbox" ""
 	if [ "$mux" = tmux ]; then
-		printf '%s|%s|%s|%s\n' "on_path tmux" "tmux is not on PATH" "sudo apt install tmux" "brew install tmux"
+		row "on_path tmux" "tmux is not on PATH" "sudo apt install tmux" "brew install tmux"
 	else
-		printf '%s|%s|%s|%s\n' "rex_found" "rex is not on PATH" \
+		row "rex_found" "rex is not on PATH" \
 			"install Rex, then link its CLI to /usr/local/bin/rex, or run this check with --multiplexer tmux" \
 			"install the Rex app, which bin/sfy-rex finds in its app bundle, or run this check with --multiplexer tmux"
-		printf '%s|%s|%s|%s\n' "rex_resume_off" "Rex can resume Claude sessions on its own" \
-			"machine/install.sh" "machine/install.sh"
 	fi
-	printf '%s|%s|%s|%s\n' "commands_linked" "the lagom commands are not linked into ~/.local/bin" \
+	row "commands_linked" "the lagom commands are not linked into ~/.local/bin" \
 		"./install.sh" "./install.sh"
 	if [ "$mux" = rex ]; then
-		printf '%s|%s|%s|%s\n' "rex_templates_linked" "the Rex templates are not linked" \
+		row "rex_templates_linked" "the Rex templates are not linked" \
 			"./install.sh --rex" "./install.sh --rex"
 	fi
-	printf '%s|%s|%s|%s\n' "on_path claude" "claude is not on PATH" \
+	row "on_path claude" "claude is not on PATH" \
 		"install Claude Code, then: sudo ln -s $home/.local/bin/claude /usr/local/bin/claude" \
 		"install Claude Code, then put $home/.local/bin on PATH"
-	printf '%s|%s|%s|%s\n' "on_path git" "git is not on PATH" "sudo apt install git" "brew install git"
-	printf '%s|%s|%s|%s\n' "on_path gh" "gh is not on PATH" "sudo apt install gh" "brew install gh"
-	printf '%s|%s|%s|%s\n' "on_path sfy" "sfy is not on PATH" \
+	row "on_path git" "git is not on PATH" "sudo apt install git" "brew install git"
+	row "on_path gh" "gh is not on PATH" "sudo apt install gh" "brew install gh"
+	row "on_path sfy" "sfy is not on PATH" \
 		"download sfy from https://github.com/JacobJNilsson/simple-factory/releases into ~/.local/bin, see docs/new-machine.md" \
 		"brew install jacobjnilsson/tap/sfy"
-	printf '%s|%s|%s|%s\n' "sfy_has_bases" "sfy lacks the feature bases" "sfy restart --update" "brew upgrade sfy"
-	printf '%s|%s|%s|%s\n' "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
-	printf '%s|%s|%s|%s\n' "apparmor_ok" "AppArmor blocks user namespaces and no bwrap profile exists" \
+	row "sfy_has_bases" "sfy lacks the feature bases" "sfy restart --update" "brew upgrade sfy"
+	row "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
+	row "apparmor_ok" "AppArmor blocks user namespaces and no bwrap profile exists" \
 		"sudo cp $here/apparmor/bwrap /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap" ""
-	printf '%s|%s|%s|%s\n' "bwrap_ok" "the bwrap probe failed" \
+	row "bwrap_ok" "the bwrap probe failed" \
 		'see "Allow bwrap to create user namespaces" in docs/new-machine.md' ""
 	fix="git config --global user.name NAME && git config --global user.email ID+LOGIN@users.noreply.github.com"
-	printf '%s|%s|%s|%s\n' "git_identity" "no global git identity" "$fix" "$fix"
+	row "git_identity" "no global git identity" "$fix" "$fix"
 	fix="gh auth refresh -h github.com -s workflow"
-	printf '%s|%s|%s|%s\n' "gh_workflow" "the gh token lacks the workflow scope" "$fix" "$fix"
+	row "gh_workflow" "the gh token lacks the workflow scope" "$fix" "$fix"
 	if [ "$slice" = 1 ]; then
-		printf '%s|%s|%s|%s\n' "slice_ok" "agents do not run in sfy-agents.slice" \
-			"machine/install.sh --slice, and upgrade sfy first if it refuses agent_prefix" ""
-		printf '%s|%s|%s|%s\n' "rex_weight_ok" "rex.service lacks the CPU weight drop-in" "machine/install.sh --slice" ""
+		row "slice_ok" "agents do not run in sfy-agents.slice" \
+			"machine/install.sh --slice, and upgrade sfy first if it refuses agent_prefix" "" install_slice
+		row "rex_weight_ok" "rex.service lacks the CPU weight drop-in" "machine/install.sh --slice" "" install_rex_weight
+	fi
+	# The install ignores --multiplexer, so it always gets this row.
+	if [ "$mux" = rex ] || [ "$check" = 0 ]; then
+		row "rex_resume_off" "Rex can resume Claude sessions on its own" \
+			"machine/install.sh" "machine/install.sh" install_rex_resume
 	fi
 }
 
@@ -506,8 +516,9 @@ run_check() {
 		missing=1
 	}
 	os=$(machine_os)
-	# The loop reads a here-document and not a pipe, so it keeps $missing.
-	while IFS='|' read -r probe_cmd message linux_fix darwin_fix; do
+	# The loop reads a here-document and not a pipe, so it keeps $missing. A
+	# probe that reads stdin must not consume the list, so the list is on fd 3.
+	while IFS='|' read -r probe_cmd message linux_fix darwin_fix _ <&3; do
 		if [ "$os" = Darwin ]; then
 			fix=$darwin_fix
 		else
@@ -515,7 +526,7 @@ run_check() {
 		fi
 		[ -n "$fix" ] || continue
 		$probe_cmd || miss "$message" "$fix"
-	done <<EOF
+	done 3<<EOF
 $(requirements)
 EOF
 	tool_notes
@@ -525,14 +536,20 @@ EOF
 	exit "$missing"
 }
 
+# run_install runs the install step of each row in requirements. It ignores
+# the fix fields, so a step that skips on macOS still prints its reason.
+run_install() {
+	while IFS='|' read -r _ _ _ _ install_step <&3; do
+		[ -z "$install_step" ] || "$install_step"
+	done 3<<EOF
+$(requirements)
+EOF
+}
+
 if [ "$check" = 1 ]; then
 	run_check
 fi
 if [ "$skills" = 1 ]; then
 	install_skills
 fi
-if [ "$slice" = 1 ]; then
-	install_slice
-	install_rex_weight
-fi
-install_rex_resume
+run_install

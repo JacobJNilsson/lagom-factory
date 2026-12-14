@@ -94,6 +94,11 @@ expect "the link target gets the block" "mine
 
 $block" "$(cat "$tmp/dotfile.lua")"
 
+# The install ignores --multiplexer, so tmux still gets the block.
+h=$tmp/tmuxhome
+out=$(HOME=$h CHECK_PATH="$tmp/bin:$tmp/tools" CHECK_OS=Linux sh "$repo/machine/install.sh" --no-tools --no-skills --no-slice --multiplexer tmux 2>&1) || bad "tmux install failed: $out"
+expect "--multiplexer tmux without --check writes the block" "$block" "$(cat "$h/.config/rex/init.lua")"
+
 # No Rex: skip and write nothing.
 h=$tmp/norex
 rm "$tmp/bin/rex"
