@@ -380,7 +380,7 @@ After the install, restart each factory: `lfy restart` in a lagom factory, `sfy 
 
 `sfy.slice` has `CPUWeight=10`. `sfy-agents.slice` sits inside it, with `CPUWeight=10` and `MemoryHigh=50%`. Weights only compare siblings, so the parent's weight against `app.slice` (weight 100) does the work. When both want all the CPU, the agents get about 9 percent of the user manager's share. Above half the RAM, the kernel slows the agents down. It does not kill them, and no `MemoryMax` applies. When Rex runs in a login session, the weights do not put agents below it. The user manager as a whole and each session scope still compete 1 to 1. When Rex runs as `rex.service`, it competes with the agents through `app.slice`. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu). Checks may need a longer `check_timeout` on a busy machine.
 
-`machine/install.sh --check --slice` reports `agents do not run in sfy-agents.slice` when `systemctl` exists and the config link, the script or a loaded unit is missing.
+`machine/install.sh --check --slice` reports `agents do not run in sfy-agents.slice` when `systemctl` exists and the config link is missing, a unit does not load, `sfy-slice` runs a command outside `sfy-agents.slice`, or `sfy config` refuses `agent_prefix`. It runs the same probes as the install.
 
 To undo the slice, remove the config link first, so no agent start needs the script:
 

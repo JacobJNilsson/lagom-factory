@@ -152,6 +152,44 @@ no_unit_change "first install"
 out=$(install) || bad "second install failed"
 case $out in *linked:* | *moved:*) bad "second run changed a link: $out" ;; *) ok "second run changes nothing" ;; esac
 
+# --check --slice on the home of the first install. Other rows may fail on
+# the fake machine, so each case looks only for the slice row. The check
+# runs the same probes as the install, so a cgroup outside the slice or an
+# sfy that refuses agent_prefix fails it although every link exists.
+slice_row="MISSING: agents do not run in sfy-agents.slice"
+check() { run_install --check "$@" || true; }
+out=$(check --slice)
+case $out in *"$slice_row"*) bad "installed home has a slice row: $out" ;; *) ok "installed home has no slice row" ;; esac
+for c in UNLOADED=sfy-agents.slice "FAKE_CGROUP=0::/user.slice/x.scope" SFY_REFUSES=1; do
+	out=$(export "$c"; check --slice)
+	has "$slice_row" "$out"
+done
+out=$(check)
+case $out in *"$slice_row"*) bad "check without --slice has a slice row" ;; *) ok "no --slice skips the slice row" ;; esac
+out=$(FAKE_OS=Darwin check --slice)
+case $out in *"sfy-agents.slice"*) bad "macOS check has a slice row" ;; *) ok "macOS skips the slice row" ;; esac
+h=$tmp/no-links
+mkdir -p "$h"
+out=$(check --slice)
+has "$slice_row" "$out"
+has "fix: machine/install.sh --slice, and upgrade sfy first" "$out"
+h=$tmp/home
+
+# The Rex weight row needs the drop-in only when rex.service is loaded.
+out=$(NO_DROPIN=1 check --slice)
+has "MISSING: rex.service lacks the CPU weight drop-in" "$out"
+has "fix: machine/install.sh --slice" "$out"
+out=$(NO_DROPIN=1 UNLOADED=rex.service check --slice)
+case $out in *"rex.service lacks"*) bad "unloaded rex.service has a Rex row" ;; *) ok "unloaded rex.service passes the Rex row" ;; esac
+out=$(NO_DROPIN=1 check)
+case $out in *"rex.service lacks"*) bad "check without --slice has a Rex row" ;; *) ok "no --slice skips the Rex row" ;; esac
+out=$(NO_DROPIN=1 FAKE_OS=Darwin check --slice)
+case $out in *"rex.service lacks"*) bad "macOS check has a Rex row" ;; *) ok "macOS skips the Rex row" ;; esac
+mv "$tmp/bin/systemctl" "$tmp/systemctl"
+out=$(UNLOADED=sfy-agents.slice NO_DROPIN=1 check --slice)
+case $out in *"sfy-agents.slice"* | *"rex.service lacks"*) bad "no systemctl has a slice or Rex row: $out" ;; *) ok "no systemctl passes the slice and Rex rows" ;; esac
+mv "$tmp/systemctl" "$tmp/bin/systemctl"
+
 # Without rex.service the install links the drop-in and succeeds. With
 # rex.service loaded, the unit must list the drop-in.
 h=$tmp/rex-unloaded
