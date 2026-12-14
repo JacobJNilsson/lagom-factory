@@ -24,8 +24,13 @@ cat > "$tmp/no-panes.json" <<'JSON'
   ]
 }
 JSON
+
+# A block labelled shell whose creator_name holds the text sfy-status. It is no
+# status pane.
+sed 's/com.superlogical.terminal"/sfy-status"/' "$tmp/no-panes.json" > "$tmp/lookalike.json"
 panes=$here/block-ls.json
 nopanes=$tmp/no-panes.json
+lookalike=$tmp/lookalike.json
 
 # Two lead windows in leads. Window app holds only its lead's pane. Window web
 # also holds both labels, so its panes must not hide app's.
@@ -89,6 +94,10 @@ check "only REX_BLOCK set" "$ls_none
 split -b b1 --split=above --focus=false --label sfy-status -- $v /s/status.md
 split -b b1 --split=right --focus=false --label sfy-notes -- $v /s/notes.md" \
   "$nopanes" REX_BLOCK=b1 SFY_HOME=/s
+check "creator_name sfy-status is no status pane" "$ls_b
+split -b b1 --split=above --focus=false --label sfy-status -- $v /s/status.md
+split -b b1 --split=right --focus=false --label sfy-notes -- $v /s/notes.md" \
+  "$lookalike" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 check "panes exist, no second pair" "$ls_b" "$panes" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 check "no Rex variables, no call" "" "$panes" SFY_HOME=/s
 
