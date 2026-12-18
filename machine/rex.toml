@@ -1,7 +1,9 @@
 multiplexer = "rex"
 
 # Every worker and reviewer of every factory is a window in the Rex session
-# tasks. Its window is <factory>/<agent>, such as work/worker-t3, and bin/sfy-rex
+# tasks. Its window is t<N>-<factory>, such as t3-work for worker-t3 of the
+# factory work, or t3-work-review for its reviewer. Before the tab names it was
+# <factory>/<agent>, such as work/worker-t3, and bin/sfy-rex
 # takes the factory from the flags that sfy passes. Every lead is a window
 # <factory> in the session leads. An agent that started before these sessions
 # existed stays in its old place until it ends: <prefix>agents for a worker,

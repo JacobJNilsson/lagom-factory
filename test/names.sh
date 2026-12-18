@@ -114,12 +114,14 @@ if [ "$rc" = 1 ] && [ "$err" = "sfy-rex stop: $a holds other panes, so stop leav
 
 # --- The shared session tasks
 #
-# A task's pane is in tasks, in the window <factory>/<agent>. send, escape and
-# alive reach that pane by its block id alone. A task without a window there
-# falls back to its old window in <prefix>agents.
+# A task's pane is in tasks, in the window t<N>-<factory>, or t<N>-<factory>-<session>
+# for a session other than worker. A task without a window there falls back to
+# the window <factory>/<agent> of the last version, and then to its old window in
+# <prefix>agents. send, escape and alive reach the pane by its block id alone.
 id=block:00000000-0000-7000-8000-000000000001
-w=acme/worker-t530
+w=t530-acme
 look="--autostart=false block ls -s tasks -w $w --json"
+mid="--autostart=false block ls -s tasks -w acme/worker-t530 --json"
 mkdir -p "$tmp/panes/tasks/acme"
 cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/$w"
 run "send $w uses its block" "$look
@@ -140,12 +142,25 @@ BLOCK_OUT='{"home":"/home/user"}' run "alive: unknown reply" "$call" 2 alive acm
 BLOCK_OUT='' run "alive: empty reply" "$call" 2 alive acme-worker-t530
 BLOCK_OUT='boom' BLOCK_RC=1 run "alive: rex error" "$call" 2 alive acme-worker-t530
 
-# A worker that started before tasks existed keeps its old window.
-old="--autostart=false block ls -s tasks -w acme/worker-t9 --json"
+# A worker that started before the tab names keeps its window <factory>/<agent>.
+# One that started before tasks existed keeps its old window.
+new9="--autostart=false block ls -s tasks -w t9-acme --json"
+mid9="--autostart=false block ls -s tasks -w acme/worker-t9 --json"
+old="$new9
+$mid9"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/acme/worker-t9"
+run "send reaches the window of the last version" "$old
+send -b $id -- hello
+send-key -b $id enter" 0 send acme-worker-t9 hello
+BLOCK_OUT=$live run "alive reaches the window of the last version" "$old
+--autostart=false block call -b $id process" 0 alive acme-worker-t9
+run "escape reaches the window of the last version" "$old
+--autostart=false send-key -b $id escape" 0 escape acme-worker-t9
+rm "$tmp/panes/tasks/acme/worker-t9"
 run "send reaches the old window" "$old
 send -s acme-agents -w acme-worker-t9 -- hello
 send-key -s acme-agents -w acme-worker-t9 enter" 0 send acme-worker-t9 hello
-BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in either place" "$old
+BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in any place" "$old
 --autostart=false block call -s acme-agents -w acme-worker-t9 process" 1 alive acme-worker-t9
 
 # lagom-trust passes the plain agent name. capture and enter find both places.
@@ -160,15 +175,18 @@ run "enter worker-t9 uses the old window" "$old
 # Three unlabelled panes: the pane is not certain, so no key goes out.
 mkdir -p "$tmp/panes/tasks/acme"
 cp "$here/fixtures/rex/block-ls-three-unlabelled.json" "$tmp/panes/tasks/acme/worker-t3"
-run "enter in three unlabelled panes sends no key" "--autostart=false block ls -s tasks -w acme/worker-t3 --json" 2 enter worker-t3
+run "enter in three unlabelled panes sends no key" "--autostart=false block ls -s tasks -w t3-acme --json
+--autostart=false block ls -s tasks -w acme/worker-t3 --json" 2 enter worker-t3
 
 # panes reads tasks and the old agents session once each. The session's own
 # label and the other windows of the real reply in the fixture are not printed.
-WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"acme/worker-t530"},{"window_id":"window:2","label":"acme-worker-t9"}]}' \
+WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"t530-acme"},{"window_id":"window:2","label":"acme-worker-t9"},{"window_id":"window:3","label":"acme/worker-t4"},{"window_id":"window:4","label":"t5-acme-review"}]}' \
   run "panes reads tasks and the old session" "--autostart=false window ls -s tasks --json
---autostart=false window ls -s acme-agents --json" 0 panes worker-t530 worker-t9 worker-t1 acme-lead
-expect_out "panes prints the names with a window in either place" "worker-t530
-worker-t9"
+--autostart=false window ls -s acme-agents --json" 0 panes worker-t530 worker-t9 worker-t1 acme-lead worker-t4 review-t5-1
+expect_out "panes prints the names with a window in any place" "worker-t530
+worker-t9
+worker-t4
+review-t5-1"
 ls_json=$(cat "$here/fixtures/trust/rex-window-ls.json")
 WINDOW_LS_OUT=$ls_json run "panes with the real reply" "--autostart=false window ls -s tasks --json
 --autostart=false window ls -s acme-agents --json" 0 \
@@ -183,16 +201,19 @@ expect_out "panes without names prints nothing" ""
 
 run "escape acme-sfy is refused" "" 64 escape acme-sfy
 
-# start opens a task in tasks and labels its pane with the agent name.
+# start opens a task in tasks and labels its pane with the window name. It
+# checks the window of the last version too.
 rm -r "$tmp/panes/tasks"
 WINDOW_LS_RC=1 run "start opens $w in a new tasks" "window ls -s tasks
 new tasks --window sfy-rex -c /work/d -- tail -f /dev/null
 $look
+$mid
 window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
 $look
-block rename -s tasks $id worker-t530" 0 start acme-worker-t530 /work/d echo hi
+block rename -s tasks $id $w" 0 start acme-worker-t530 /work/d echo hi
 
-# A second start of a live window is refused. A dead one is closed first.
+# A second start of a live window is refused, in either place. A dead one is
+# closed first.
 BLOCK_OUT=$live run "start refuses a live $w" "window ls -s tasks
 $look
 --autostart=false block call -b $id process" 1 start acme-worker-t530 /work/d echo hi
@@ -200,28 +221,66 @@ BLOCK_OUT=$dead run "start replaces a dead $w" "window ls -s tasks
 $look
 --autostart=false block call -b $id process
 --autostart=false window close -s tasks $w
+$mid
 window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
 $look
-block rename -s tasks $id worker-t530" 0 start acme-worker-t530 /work/d echo hi
+block rename -s tasks $id $w" 0 start acme-worker-t530 /work/d echo hi
+rm "$tmp/panes/tasks/$w"
+mkdir -p "$tmp/panes/tasks/acme"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/acme/worker-t530"
+BLOCK_OUT=$live run "start refuses a live acme/worker-t530" "window ls -s tasks
+$look
+$mid
+--autostart=false block call -b $id process" 1 start acme-worker-t530 /work/d echo hi
+BLOCK_OUT=$dead run "start replaces a dead acme/worker-t530" "window ls -s tasks
+$look
+$mid
+--autostart=false block call -b $id process
+--autostart=false window close -s tasks acme/worker-t530
+window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
+$look
+block rename -s tasks $id $w" 0 start acme-worker-t530 /work/d echo hi
 
 # The factory is part of the window name, so another factory's worker-t530
-# gets its own window. A custom session_name is a task too.
-SFY_HOME=$tmp/factories/lfy-app run "start lfy-app/worker-t530 beside $w" "window ls -s tasks
+# gets its own window. A custom session name is a task too, and a reviewer
+# of any round has one window per task.
+SFY_HOME=$tmp/factories/lfy-app run "start t530-lfy-app beside $w" "window ls -s tasks
+--autostart=false block ls -s tasks -w t530-lfy-app --json
 --autostart=false block ls -s tasks -w lfy-app/worker-t530 --json
-window new -s tasks lfy-app/worker-t530 -c /work/d --keep-open --focus=false -- echo hi
---autostart=false block ls -s tasks -w lfy-app/worker-t530 --json
-block rename -s tasks $id worker-t530" 0 start lfy-app-worker-t530 /work/d echo hi
+window new -s tasks t530-lfy-app -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w t530-lfy-app --json
+block rename -s tasks $id t530-lfy-app" 0 start lfy-app-worker-t530 /work/d echo hi
 run "start puts a custom session name in tasks" "window ls -s tasks
+--autostart=false block ls -s tasks -w t3-acme-planner --json
 --autostart=false block ls -s tasks -w acme/planner-t3 --json
-window new -s tasks acme/planner-t3 -c /work/d --keep-open --focus=false -- echo hi
---autostart=false block ls -s tasks -w acme/planner-t3 --json
-block rename -s tasks $id planner-t3" 0 start acme-planner-t3 /work/d echo hi
+window new -s tasks t3-acme-planner -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w t3-acme-planner --json
+block rename -s tasks $id t3-acme-planner" 0 start acme-planner-t3 /work/d echo hi
+run "start gives a reviewer the tab of its task" "window ls -s tasks
+--autostart=false block ls -s tasks -w t757-acme-review --json
+--autostart=false block ls -s tasks -w acme/review-t757-2 --json
+window new -s tasks t757-acme-review -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w t757-acme-review --json
+block rename -s tasks $id t757-acme-review" 0 start acme-review-t757-2 /work/d echo hi
+# A name without -t<N> keeps its window <factory>/<agent>.
+run "start keeps acme/planner for a name without a task" "window ls -s tasks
+--autostart=false block ls -s tasks -w acme/planner --json
+window new -s tasks acme/planner -c /work/d --keep-open --focus=false -- echo hi
+--autostart=false block ls -s tasks -w acme/planner --json
+block rename -s tasks $id acme/planner" 0 start acme-planner /work/d echo hi
 
-# stop closes the window in tasks and any old window of the same agent. An
-# agent with no window in tasks gets the old stop. The sfy process keeps its
-# own session, but stop never kills a shared session.
-run "stop closes $w and its old window" "$look
+# stop closes the window it found, and the windows of the later places. A
+# task with no window in tasks gets the old stop. The sfy process keeps its own
+# session, but stop never kills a shared session.
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/$w"
+run "stop closes $w and the older windows" "$look
 --autostart=false window close -s tasks $w
+--autostart=false window close -s tasks acme/worker-t530
+--autostart=false window close -s acme-agents acme-worker-t530" 0 stop acme-worker-t530
+rm "$tmp/panes/tasks/$w"
+run "stop closes acme/worker-t530 and the old window" "$look
+$mid
+--autostart=false window close -s tasks acme/worker-t530
 --autostart=false window close -s acme-agents acme-worker-t530" 0 stop acme-worker-t530
 run "stop closes the old window" "$old
 --autostart=false window close -s acme-agents acme-worker-t9" 0 stop acme-worker-t9
@@ -234,9 +293,9 @@ if [ "$(cat "$tmp/err")" = "sfy-rex stop: sfy is a shared session, so stop leave
 
 # The default factory's window factory is sfy.
 mkdir -p "$tmp/panes/tasks/sfy"
-cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/sfy/worker-t1"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/t1-sfy"
 export SFY_HOME="$tmp/home/.sfy"
-BLOCK_OUT=$live run "alive worker-t1 in the default factory" "--autostart=false block ls -s tasks -w sfy/worker-t1 --json
+BLOCK_OUT=$live run "alive worker-t1 in the default factory" "--autostart=false block ls -s tasks -w t1-sfy --json
 --autostart=false block call -b $id process" 0 alive worker-t1
 
 # --- The shared session sfy
@@ -278,7 +337,7 @@ run "escape sfy in the default factory is refused" "" 64 escape sfy
 # --- The shared session leads
 #
 # A lead's pane is in leads, in the window <factory>, with the label
-# "<factory> lead", or the older label lead. The window may also hold the notes
+# <factory>, or the older labels "<factory> lead" and lead. The window may also hold the notes
 # and status panes. A lead without a window there is in its old session, named
 # as sfy names the lead.
 
@@ -293,11 +352,11 @@ new leads --window sfy-rex -c /work/d -- tail -f /dev/null
 $look
 window new -s leads $w -c /work/d --keep-open --focus=false -- echo hi
 $look
-block rename -s leads $id $w lead" 0 start "$n" /work/d echo hi
+block rename -s leads $id $w" 0 start "$n" /work/d echo hi
 
   # The lead's pane is the second of three, so neither the first pane nor a
   # focused one can stand in for it.
-  sed -e 's/"shell"/"sfy-status"/' -e "s/\"worker-t1\"/\"$w lead\"/" \
+  sed -e 's/"shell"/"sfy-status"/' -e "s/\"worker-t1\"/\"$w\"/" \
     "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
   pane=${id%1}2
   run "send $n reaches the lead's pane" "$look
@@ -309,6 +368,15 @@ send-key -b $pane enter" 0 send "$n" hello
 --autostart=false block call -b $pane process" 0 alive "$n"
   run "stop $n closes only its window" "$look
 --autostart=false window close -s leads $w" 0 stop "$n"
+
+  # A lead from before the tab names carries the label "<factory> lead".
+  sed -e 's/"shell"/"sfy-status"/' -e "s/\"worker-t1\"/\"$w lead\"/" \
+    "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
+  run "send $n reaches a pane labelled $w lead" "$look
+send -b $pane -- hello
+send-key -b $pane enter" 0 send "$n" hello
+  BLOCK_OUT=$live run "alive $n reads a pane labelled $w lead" "$look
+--autostart=false block call -b $pane process" 0 alive "$n"
 
   # A lead from before the factory label carries the label lead.
   sed -e 's/"shell"/"sfy-status"/' -e 's/"worker-t1"/"lead"/' \
