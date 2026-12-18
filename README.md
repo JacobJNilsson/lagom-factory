@@ -318,6 +318,26 @@ The commands treat a pane as showing the dialog when its last 40 lines hold the 
 
 Run `sh test/trust.sh` to test the commands. It runs the detector on the screens in `test/fixtures/trust`, runs `pending` and `accept` against a fake `rex` and a fake `tmux`, and runs `sync` and `add` against a scratch config file. The screens are written by hand, because the worker that wrote them could not capture a live pane. The live dialog test has not run.
 
+## lagom-lead
+
+`bin/lagom-lead` gives an outside program the screen of the lead's pane and lets it type there, so only lagom-factory knows where the pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command takes `--multiplexer rex|tmux`, and without it `lagom-lead` asks `sfy config --json`, then uses rex.
+
+The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that file exists. Otherwise it is `<session_prefix>lead`, with the prefix from `sfy config --json`. With Rex, the lead's window is named after the folder of `SFY_HOME`. `lagom-lead` reaches the pane through `sfy-rex` or `sfy-tmux`.
+
+- `lagom-lead capture [--lines N]` prints the last `N` lines of the pane as plain text. `N` is 200 by default and at most 2000.
+- `lagom-lead keys KEY...` presses at most 16 keys: `enter`, `escape`, `tab`, `shift+tab`, `up`, `down`, `left`, `right`, `backspace`, `pageup`, `pagedown` or `ctrl+c`.
+- `lagom-lead type TEXT` types one line of text and presses no Enter. The text has at most 4096 bytes. It refuses an empty text and any control character, a newline, a tab and ESC included. A newline is a key, so send Enter with `keys enter`.
+
+`type` and `keys` act at once, whatever the lead shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done. |
+| 3 | The multiplexer failed, or the lead's pane is missing. |
+| 64 | Usage error, a refused argument, or `SFY_HOME` is not set or not a folder. |
+
+Run `sh test/lead.sh` to test the command against a fake `rex` and a fake `sfy`.
+
 ## Plan first
 
 Every factory runs a task that changes a repo in two steps. `defaults/prompts/lead.d/plan-first.md` tells the main agent how, and it names the plan model. That file is the one place to change the model.
@@ -335,7 +355,7 @@ Follow [Getting started](#getting-started) for the order.
 
 The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex, and `lfy restart` in each lagom factory.
 
-`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex` and `bin/lagom-trust` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust` and `bin/lagom-lead` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
 
 ## Set up a machine
 

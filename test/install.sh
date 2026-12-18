@@ -21,7 +21,7 @@ chmod g+w "$repo/defaults"
 # sfy refuses a base folder that others can write.
 [ -z "$(find "$repo/defaults" -prune -perm -020)" ] || fail "defaults/ stayed group-writable"
 
-for name in lfy mdwatch sfy-rex lagom-trust; do
+for name in lfy mdwatch sfy-rex lagom-trust lagom-lead; do
 	[ "$(readlink "$tmp/.local/bin/$name")" = "$repo/bin/$name" ] || fail "$name is not linked into ~/.local/bin"
 done
 rexlink="$tmp/.sfy/config.d/50-lagom-rex.toml"

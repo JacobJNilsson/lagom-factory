@@ -1,0 +1,208 @@
+#!/bin/sh
+# Captures the lead's pane of the factory in SFY_HOME and types into it, so an
+# outside program never needs to know where the pane lives. The README
+# documents the limits and exit codes for callers.
+#
+# Usage:
+#   lagom-lead capture [--lines N] [--multiplexer rex|tmux]
+#   lagom-lead keys [--multiplexer rex|tmux] KEY...
+#   lagom-lead type [--multiplexer rex|tmux] TEXT
+#
+# capture prints the last N lines (default 200, at most 2000) of the pane as
+# plain text. keys presses at most 16 keys: enter, escape, tab, shift+tab, up,
+# down, left, right, backspace, pageup, pagedown or ctrl+c. type types one line
+# of text, at most 4 KiB, and presses no Enter. Send Enter with keys. No message
+# holds a key, a text or a screen.
+
+# Resolve this script's own path through links to find the adapters in the
+# same folder as the script itself.
+self=$0
+while [ -L "$self" ]; do
+	target=$(readlink "$self")
+	case "$target" in
+	/*) self=$target ;;
+	*) self=$(dirname "$self")/$target ;;
+	esac
+done
+bin=$(cd "$(dirname "$self")" && pwd)
+
+# The C locale reads each byte alone, so check_text sees a control byte
+# whatever the caller's locale.
+LC_ALL=C
+export LC_ALL
+
+# Exit codes. The README lists them for callers.
+EX_PANE=3 # the multiplexer failed, or the lead's pane is missing.
+EX_USAGE=64
+
+DEFAULT_LINES=200
+MAX_LINES=2000
+MAX_KEYS=16
+MAX_TEXT=4096
+
+die() {
+	code=$1
+	shift
+	echo "lagom-lead: $*" >&2
+	exit "$code"
+}
+
+usage() {
+	echo "usage: lagom-lead capture [--lines N] [--multiplexer rex|tmux] | keys [--multiplexer rex|tmux] KEY... | type [--multiplexer rex|tmux] TEXT" >&2
+	exit $EX_USAGE
+}
+
+# multiplexer sets $mux from --multiplexer, else the multiplexer of sfy config,
+# else rex. It also sets $prefix to the factory's session prefix, and
+# $prefix_known to 1 when sfy config reported it. It runs with the caller's
+# SFY_HOME.
+multiplexer() {
+	mux=$1 prefix='' prefix_known=
+	if command -v sfy >/dev/null 2>&1 && cfg=$(sfy config --json 2>/dev/null) &&
+		prefix=$(printf '%s' "$cfg" | jq -er 'if .version == 1 then .factory.session_prefix else error("version") end'); then
+		prefix_known=1
+		[ -n "$mux" ] || mux=$(printf '%s' "$cfg" | jq -r '.settings.multiplexer.value // empty')
+	else
+		prefix=
+	fi
+	mux=${mux:-rex}
+	case $mux in
+	rex)
+		sh "$bin/sfy-rex" which >/dev/null || die $EX_PANE "rex not found"
+		;;
+	tmux) ;;
+	*) die $EX_USAGE "unknown multiplexer $mux" ;;
+	esac
+}
+
+need_home() {
+	[ -n "${SFY_HOME:-}" ] || die $EX_USAGE "SFY_HOME is not set"
+	[ -d "$SFY_HOME" ] || die $EX_USAGE "no folder $SFY_HOME"
+}
+
+# lead_name sets $lead to the lead's address, or to its name when sfy wrote no
+# address: <session_prefix>lead.
+lead_name() {
+	lead=
+	[ ! -f "$SFY_HOME/sessions/lead/address" ] ||
+		lead=$(sed -n '1s/[[:space:]]*$//p' "$SFY_HOME/sessions/lead/address")
+	if [ -z "$lead" ]; then
+		[ -n "$prefix_known" ] || die $EX_PANE "no lead address and no session prefix"
+		lead=${prefix}lead
+	fi
+}
+
+# check_text TEXT refuses an empty text, a control character (a newline, a tab
+# and ESC included) and a text over 4 KiB.
+check_text() {
+	[ -n "$1" ] || die $EX_USAGE "the text is empty"
+	[ "$(printf '%s' "$1" | wc -c)" -le $MAX_TEXT ] || die $EX_USAGE "the text is over $MAX_TEXT bytes"
+	case $1 in
+	*[[:cntrl:]]*) die $EX_USAGE "the text holds a control character" ;;
+	esac
+}
+
+# check_keys KEY... refuses more than 16 keys and any key outside the list.
+check_keys() {
+	[ $# -ge 1 ] || usage
+	[ $# -le $MAX_KEYS ] || die $EX_USAGE "more than $MAX_KEYS keys"
+	for k; do
+		case $k in
+		enter | escape | tab | shift+tab | up | down | left | right | backspace | pageup | pagedown | ctrl+c) ;;
+		*) die $EX_USAGE "a key is not in the list" ;;
+		esac
+	done
+}
+
+# adapter CMD ARGS... runs CMD of the adapter of the multiplexer on the lead's
+# pane. ARGS come after the pane flags: the lead for Rex, which finds a window
+# or a block address, and the session name for tmux.
+adapter() {
+	cmd=$1
+	shift
+	case $mux in
+	rex)
+		# The lead's window in Rex is named after the factory folder.
+		factory=${SFY_HOME%/}
+		factory=${factory##*/}
+		case $cmd in
+		capture) sh "$bin/sfy-rex" capture --lines "$lines" --factory "$factory" --agent lead --kind lead "$lead" ;;
+		*) sh "$bin/sfy-rex" "$cmd" --factory "$factory" --agent lead --kind lead "$lead" "$@" ;;
+		esac
+		;;
+	tmux)
+		case $cmd in
+		capture) sh "$bin/sfy-tmux" capture --name "$lead" --lines "$lines" ;;
+		*) sh "$bin/sfy-tmux" "$cmd" --name "$lead" "$@" ;;
+		esac
+		;;
+	esac || die $EX_PANE "the multiplexer failed on the lead's pane"
+}
+
+# mux_flag ARGS... reads a leading --multiplexer flag into $muxflag and sets
+# $shifted to the number of arguments it used.
+mux_flag() {
+	muxflag='' shifted=0
+	if [ "${1:-}" = --multiplexer ]; then
+		[ $# -ge 2 ] || usage
+		muxflag=$2 shifted=2
+	fi
+}
+
+capture() {
+	lines=$DEFAULT_LINES
+	muxflag=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--lines)
+			[ $# -ge 2 ] || usage
+			lines=$2
+			shift
+			;;
+		--multiplexer)
+			[ $# -ge 2 ] || usage
+			muxflag=$2
+			shift
+			;;
+		*) usage ;;
+		esac
+		shift
+	done
+	case $lines in '' | *[!0-9]* | 0) die $EX_USAGE "--lines needs a number from 1 to $MAX_LINES" ;; esac
+	[ ${#lines} -le 4 ] && [ "$lines" -le $MAX_LINES ] || die $EX_USAGE "--lines needs a number from 1 to $MAX_LINES"
+	need_home
+	multiplexer "$muxflag"
+	lead_name
+	adapter capture
+}
+
+keys() {
+	mux_flag "$@"
+	shift $shifted
+	check_keys "$@"
+	need_home
+	multiplexer "$muxflag"
+	lead_name
+	adapter keys "$@"
+}
+
+type_text() {
+	mux_flag "$@"
+	shift $shifted
+	[ $# -eq 1 ] || usage
+	check_text "$1"
+	need_home
+	multiplexer "$muxflag"
+	lead_name
+	adapter type "$1"
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+case $cmd in
+capture) capture "$@" ;;
+keys) keys "$@" ;;
+type) type_text "$@" ;;
+*) usage ;;
+esac

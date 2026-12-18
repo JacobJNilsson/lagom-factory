@@ -13,6 +13,7 @@ layout() {
 		echo "bin/mdwatch .local/bin/mdwatch"
 		echo "bin/sfy-rex .local/bin/sfy-rex"
 		echo "bin/lagom-trust .local/bin/lagom-trust"
+		echo "bin/lagom-lead .local/bin/lagom-lead"
 		;;
 	rex-templates) echo "machine/rex.toml .sfy/config.d/50-lagom-rex.toml" ;;
 	slice)
