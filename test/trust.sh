@@ -287,12 +287,12 @@ status worker-t1 review-t2-1 worker-t3
 mkdir "$tmp/joined" "$tmp/panes"
 cp "$here/../bin/lagom-trust" "$here/../bin/sfy-rex" "$tmp/joined"
 mkdir -p "$tmp/panes/tasks/sfy"
-cp "$here/fixtures/rex/block-ls-one-labelled.json" "$tmp/panes/tasks/sfy/worker-t1"
+cp "$here/fixtures/rex/block-ls-one-labelled.json" "$tmp/panes/tasks/t1-sfy"
 PANES=$tmp/panes CAPTURE_OUT=$(cat "$here/fixtures/trust/dialog.txt")
 export PANES CAPTURE_OUT
 script=$tmp/joined/lagom-trust
 block=block:00000000-0000-7000-8000-000000000001
-look="--autostart=false block ls -s tasks -w sfy/worker-t1 --json"
+look="--autostart=false block ls -s tasks -w t1-sfy --json"
 run "accept sends one send-key to the block of the real sfy-rex" 0 "$look
 --autostart=false capture -s tasks -b $block --unwrap --trim
 $look

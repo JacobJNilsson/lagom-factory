@@ -11,14 +11,14 @@ script=$here/../bin/sfy-rex
 fixtures=$here/fixtures/rex
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/home" "$tmp/panes/tasks/f"
+mkdir -p "$tmp/home" "$tmp/panes/tasks"
 live=$(cat "$here/process-live.json")
 missing=$(cat "$here/process-missing.txt")
 
 fail=0
 id=block:00000000-0000-7000-8000-00000000000
-look="--autostart=false block ls -s tasks -w f/worker-t1 --json"
-several="sfy-rex: f/worker-t1 holds several panes and none is labelled worker-t1"
+look="--autostart=false block ls -s tasks -w t1-f --json"
+several="sfy-rex: t1-f holds several panes and none is labelled t1-f"
 # check DESCRIPTION WINDOW-FILE WANT-RC WANT-BLOCK WANT-ERR [ENV=VALUE...]
 # WINDOW-FILE is the block ls reply of the window, or empty for no window.
 # WANT-BLOCK is the id of the pane that alive calls. When it is empty, no call
@@ -26,8 +26,8 @@ several="sfy-rex: f/worker-t1 holds several panes and none is labelled worker-t1
 check() {
   desc=$1 file=$2 wantrc=$3 block=$4 wanterr=$5
   shift 5
-  rm -f "$tmp/panes/tasks/f/worker-t1"
-  [ -z "$file" ] || cp "$file" "$tmp/panes/tasks/f/worker-t1"
+  rm -f "$tmp/panes/tasks/t1-f"
+  [ -z "$file" ] || cp "$file" "$tmp/panes/tasks/t1-f"
   : > "$tmp/calls"
   rc=0
   env CALLS="$tmp/calls" PANES="$tmp/panes" HOME="$tmp/home" PATH="$here/fake:$PATH" "$@" \

@@ -44,10 +44,12 @@
 # address (block:<uuid> or session:<uuid>). The lead (the agent lead or main)
 # opens in leads, in the window <factory>. The sfy process (the agent sfy)
 # opens in sfy, in the window <factory>. Any other agent is a task and opens in
-# tasks, in the window <factory>/<agent>. Each subcommand looks in the shared
-# session first, then in the old place, where agents that started earlier stay
-# until they end: a lead or the sfy process in its own session NAME, and a task
-# in its window in <prefix>agents.
+# tasks, in the window that task_tab names: t<N>-<factory> for a worker, and
+# t<N>-<factory>-<session> for another session, such as review. Each subcommand
+# looks in that window first. Agents that started earlier stay in their old
+# place until they end: a task in its window <factory>/<agent> of tasks, and
+# then in its window in <prefix>agents, and a lead or the sfy process in its
+# own session NAME.
 
 mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 
@@ -130,18 +132,53 @@ agents_session() {
 	session=${p:-sfy-}agents
 }
 
+# task_tab AGENT FACTORY prints the window of a task in the session tasks.
+# AGENT is <session>-t<N> or <session>-t<N>-<round>. The tab is t<N>-FACTORY for
+# the session worker, and t<N>-FACTORY-<session> for any other, such as review.
+# A reviewer's rounds share one tab, because sfy ends a round before the next.
+# An AGENT without -t<N> prints FACTORY/AGENT.
+task_tab() {
+	base=$1
+	case ${base##*-} in
+	'' | *[!0-9]*) ;;
+	*) base=${base%-*} ;;
+	esac
+	n=${base##*-}
+	task_session=${base%-*}
+	case $n in
+	t[0-9]*) case ${n#t} in *[!0-9]*) n= ;; esac ;;
+	*) n= ;;
+	esac
+	if [ -z "$n" ] || [ -z "$task_session" ] || [ "$task_session" = "$base" ]; then
+		printf '%s/%s\n' "$2" "$1"
+	elif [ "$task_session" = worker ]; then
+		printf '%s-%s\n' "$n" "$2"
+	else
+		printf '%s-%s-%s\n' "$n" "$2" "$task_session"
+	fi
+}
+
 # shared_place sets $session, $window and $label to the place of a lead, the
-# sfy process or a task in the shared sessions, from what parse set. A lead's
-# label holds the factory, so the operator can tell the lead tabs apart.
-# $old_labels lists, one per line, the labels that leads had before that, and is
-# empty otherwise. $prev_window and $prev_label name the place of the last
-# version in the same session. They are empty when it had none.
+# sfy process or a task in the shared sessions, from what parse set. $old_labels
+# lists, one per line, the labels that the pane had in older versions. It is
+# empty for the sfy process. $prev_window and $prev_label name the place of the
+# last version of a task in the same session. They are empty for a lead and the
+# sfy process, and for a task whose place did not change.
 shared_place() {
 	prev_window='' prev_label=''
 	case $kind in
 	serve) session=sfy window=$factory label=sfy old_labels= ;;
-	lead) session=leads window=$factory label="$factory lead" old_labels=lead ;;
-	*) session=tasks window=$factory/$agent label=$agent old_labels= ;;
+	lead)
+		session=leads window=$factory label=$factory
+		old_labels="$factory lead
+lead"
+		;;
+	*)
+		session=tasks window=$(task_tab "$agent" "$factory") old_labels=$agent
+		label=$window
+		prev_window=$factory/$agent prev_label=$agent
+		[ "$prev_window" != "$window" ] || prev_window='' prev_label=''
+		;;
 	esac
 }
 
@@ -165,6 +202,7 @@ locate() {
 	if [ $rc -eq $MISSING ] && [ -n "$prev_window" ]; then
 		id=$(find_block "$session" "$prev_window" "$prev_label")
 		rc=$?
+		[ $rc -ne 0 ] || window=$prev_window
 	fi
 	[ $rc -ne 0 ] || { where=new scope_args="-b $id" && return 0; }
 	[ $rc -eq $MISSING ] || return $UNCLEAR
@@ -263,29 +301,36 @@ start() {
 
 # open_window SESSION WINDOW LABEL DIR COMMAND... runs COMMAND in a new window
 # and labels its pane, so that find_block picks that pane in a split window.
-# It exits 1 when WINDOW already runs a live child. It first closes a WINDOW
-# whose child ended, because two windows with one name would make -w ambiguous.
-# A failed label only gives a warning: find_block still picks the pane of a
-# window that holds one.
+# It exits 1 when WINDOW, or the window of the last version, already runs a live
+# child. It first closes such a window whose child ended, because the agent
+# would then have two windows. A failed label only gives a warning: find_block
+# still picks the pane of a window that holds one.
 open_window() {
 	s=$1 w=$2 label=$3 dir=$4
 	shift 4
 	ensure_session "$s" "$dir"
-	id=$(find_block "$s" "$w" "$label" "$old_labels")
-	rc=$?
-	[ $rc -le $MISSING ] || exit $UNCLEAR
-	if [ $rc -eq 0 ]; then
-		process_state -b "$id"
-		rc=$?
-		[ $rc -ne 0 ] || { echo "sfy-rex start: $w already runs" >&2 && exit 1; }
-		[ $rc -eq $MISSING ] && "$rex" --autostart=false window close -s "$s" "$w" || exit $UNCLEAR
-	fi
+	close_if_dead "$s" "$w" "$label" "$old_labels"
+	[ -z "$prev_window" ] || close_if_dead "$s" "$prev_window" "$prev_label"
 	"$rex" window new -s "$s" "$w" -c "$dir" --keep-open --focus=false -- "$@" || exit
 	if ! id=$(find_block "$s" "$w" "$label") ||
 		! "$rex" block rename -s "$s" "$id" "$label"; then
 		echo "sfy-rex start: cannot label the pane of $w" >&2
 	fi
 	exit 0
+}
+
+# close_if_dead SESSION WINDOW LABEL [OLDS] does nothing when WINDOW is missing.
+# It closes WINDOW when its child ended, and exits 1 when the child runs.
+close_if_dead() {
+	id=$(find_block "$1" "$2" "$3" "$4")
+	rc=$?
+	[ $rc -le $MISSING ] || exit $UNCLEAR
+	[ $rc -ne 0 ] || {
+		process_state -b "$id"
+		rc=$?
+		[ $rc -ne 0 ] || { echo "sfy-rex start: $2 already runs" >&2 && exit 1; }
+		[ $rc -eq $MISSING ] && "$rex" --autostart=false window close -s "$1" "$2" || exit $UNCLEAR
+	}
 }
 
 # ensure_session SESSION DIR creates SESSION when it is missing. Its one window,
@@ -409,6 +454,8 @@ stop() {
 	if [ "$where" = new ]; then
 		"$rex" --autostart=false window close -s "$session" "$window" || exit
 		if [ "$kind" = task ]; then
+			[ -z "$prev_window" ] || [ "$prev_window" = "$window" ] ||
+				"$rex" --autostart=false window close -s "$session" "$prev_window" 2>/dev/null
 			agents_session "$old"
 			"$rex" --autostart=false window close -s "$session" "$old" 2>/dev/null
 		fi
@@ -440,7 +487,9 @@ panes() {
 	done
 	for n in "$@"; do
 		parse "$n"
-		case $listed in *"$nl$factory/$agent$nl"* | *"$nl$prefix$agent$nl"*) printf '%s\n' "$n" ;; esac
+		case $listed in
+		*"$nl$(task_tab "$agent" "$factory")$nl"* | *"$nl$factory/$agent$nl"* | *"$nl$prefix$agent$nl"*) printf '%s\n' "$n" ;;
+		esac
 	done
 }
 
