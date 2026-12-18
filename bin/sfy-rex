@@ -27,6 +27,11 @@
 # tell which pane is NAME's. panes prints each task NAME that has a window, in
 # tasks or in its old session.
 #
+# show-main labels its two panes status and notes. A pane labelled sfy-status
+# or sfy-notes, the labels of older versions, counts as present. A new shared
+# session holds one placeholder window, idle. An existing session keeps its
+# old placeholder, sfy-rex.
+#
 # which prints the path of the Rex CLI that the other subcommands use, or exits
 # 127 when there is none.
 #
@@ -334,7 +339,7 @@ close_if_dead() {
 }
 
 # ensure_session SESSION DIR creates SESSION when it is missing. Its one window,
-# sfy-rex, runs tail -f /dev/null, so the session stays after the last agent
+# idle, runs tail -f /dev/null, so the session stays after the last agent
 # window closes.
 #
 # Starts that run together must not both create the session. A lock file
@@ -355,7 +360,7 @@ ensure_session() {
 		sleep 0.2
 	done
 	if ! "$rex" window ls -s "$1" >/dev/null 2>&1; then
-		"$rex" new "$1" --window sfy-rex -c "$2" -- tail -f /dev/null || true
+		"$rex" new "$1" --window idle -c "$2" -- tail -f /dev/null || true
 	fi
 	rm -f "$lock"
 }
@@ -535,8 +540,9 @@ show_main() {
 	nl='
 '
 	labels=$nl$(printf '%s\n' "$listing" | labels_of block | cut -f2)$nl
-	case $labels in *"${nl}sfy-status$nl"*) ;; *) pane above sfy-status "$home/status.md" ;; esac
-	case $labels in *"${nl}sfy-notes$nl"*) ;; *) pane right sfy-notes "$home/notes.md" ;; esac
+	# A pane from before the rename carries the label sfy-status or sfy-notes.
+	case $labels in *"${nl}status$nl"* | *"${nl}sfy-status$nl"*) ;; *) pane above status "$home/status.md" ;; esac
+	case $labels in *"${nl}notes$nl"* | *"${nl}sfy-notes$nl"*) ;; *) pane right notes "$home/notes.md" ;; esac
 }
 
 # pane DIRECTION LABEL FILE. Prefers mdwatch by its installed path, because the
