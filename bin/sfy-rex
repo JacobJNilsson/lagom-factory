@@ -9,6 +9,9 @@
 #   sfy-rex alive NAME
 #   sfy-rex stop NAME
 #   sfy-rex capture --prefix P NAME
+#   sfy-rex capture [--lines N] --factory F --agent A --kind K NAME
+#   sfy-rex keys --factory F --agent A --kind K NAME KEY...
+#   sfy-rex type --factory F --agent A --kind K NAME TEXT
 #   sfy-rex enter --prefix P NAME
 #   sfy-rex panes --prefix P NAME...
 #   sfy-rex whoami
@@ -18,8 +21,8 @@
 # Each subcommand except whoami and which takes the flags --factory F --agent A
 # --kind K before its other arguments. sfy passes them from its template values.
 # K is lead, worker, reviewer or process. capture, enter and panes take
-# --prefix P instead, and then each NAME is a task. Without the flags, the script prints
-# the usage and exits with 64.
+# --prefix P instead, and then each NAME is a task. capture takes either form.
+# Without the flags, the script prints the usage and exits with 64.
 #
 # capture, enter and panes serve lagom-trust, so that only this script knows
 # where a pane lives. capture prints NAME's screen. enter presses Enter in
@@ -41,6 +44,14 @@
 # the lead's turn. escape refuses sfy, a name ending in -sfy and a session
 # address with exit 64. A session may hold other panes, so Escape there could
 # reach the wrong pane.
+#
+# keys NAME KEY... presses the keys in NAME's pane with one rex call. A KEY is
+# enter, escape, tab, shift+tab, up, down, left, right, backspace, pageup,
+# pagedown or ctrl+c, and any other key exits 64. type NAME TEXT types TEXT in
+# NAME's pane and presses no Enter. capture --lines N prints only the last N
+# lines of the screen and the scrollback. keys, type and capture with the names
+# flags refuse the sfy process and a session address with exit 64, as escape
+# does. No message holds a key, a TEXT or a screen.
 #
 # whoami prints the lead's pane address (block:<uuid>) when Rex sets
 # $REX_BLOCK, else its session address (session:<uuid>), else nothing.
@@ -88,13 +99,14 @@ parse() {
 # to the number of words that the flags use.
 read_flags() {
 	flags=none shifted=0
-	f_factory='' f_agent='' f_kind='' f_prefix=''
+	f_factory='' f_agent='' f_kind='' f_prefix='' lines=''
 	while [ $# -ge 2 ]; do
 		case $1 in
 		--factory) f_factory=$2 ;;
 		--agent) f_agent=$2 ;;
 		--kind) f_kind=$2 ;;
 		--prefix) f_prefix=$2 flags=prefix ;;
+		--lines) lines=$2 ;;
 		*) break ;;
 		esac
 		shifted=$((shifted + 2))
@@ -378,13 +390,33 @@ escape() {
 }
 
 # capture NAME prints the screen of NAME's pane, with soft-wrapped lines joined,
-# so a long folder stays on one line. rex capture needs the session next to a
-# block id, so a pane in a shared session gets -s with that session too.
+# so a long folder stays on one line. $lines, when set, keeps only the last
+# lines. rex capture needs the session next to a block id, so a pane that
+# locate found in a shared session gets -s with that session too. A block
+# address stays alone, because the lead may run in place.
 capture() {
 	must_locate "$1"
 	[ "$where" = old ] || scope_args="-s $session $scope_args"
 	# shellcheck disable=SC2086
-	exec "$rex" --autostart=false capture $scope_args --unwrap --trim
+	[ -n "$lines" ] || exec "$rex" --autostart=false capture $scope_args --unwrap --trim
+	# shellcheck disable=SC2086
+	screen=$("$rex" --autostart=false capture $scope_args --unwrap --trim) || exit
+	printf '%s\n' "$screen" | tail -n "$lines"
+}
+
+# keys NAME KEY... presses each key in NAME's pane with one rex call.
+keys() {
+	must_locate "$1"
+	shift
+	# shellcheck disable=SC2086
+	exec "$rex" --autostart=false send-key $scope_args "$@"
+}
+
+# type_text NAME TEXT types TEXT in NAME's pane and presses no Enter.
+type_text() {
+	must_locate "$1"
+	# shellcheck disable=SC2086
+	exec "$rex" --autostart=false send $scope_args -- "$2"
 }
 
 # enter NAME presses Enter in NAME's pane, and no other key. Like escape, it
@@ -558,8 +590,29 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | alive NAME | stop NAME | capture NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | keys NAME KEY... | type NAME TEXT | alive NAME | stop NAME | capture [--lines N] NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
 	exit 64
+}
+
+# refuse_shared COMMAND NAME exits 64 when NAME is the sfy process or a session
+# address. A session may hold other panes, so a key there could reach the wrong one.
+refuse_shared() {
+	parse "$2"
+	case $kind in serve | session)
+		echo "sfy-rex $1: $2 is the sfy process or a session address, so $1 refuses it" >&2
+		exit 64
+		;;
+	esac
+}
+
+# valid_keys KEY... exits 64 for a key outside the list that keys accepts.
+valid_keys() {
+	for k; do
+		case $k in
+		enter | escape | tab | shift+tab | up | down | left | right | backspace | pageup | pagedown | ctrl+c) ;;
+		*) echo "sfy-rex keys: a key is not in the list" >&2 && exit 64 ;;
+		esac
+	done
 }
 
 [ $# -ge 1 ] || usage
@@ -569,7 +622,8 @@ read_flags "$@"
 shift $shifted
 case $cmd in
 whoami | which) ;;
-capture | enter | panes) [ "$flags" = prefix ] || usage ;;
+capture) [ "$flags" != none ] || usage ;;
+enter | panes) [ "$flags" = prefix ] || usage ;;
 *) [ "$flags" = names ] || usage ;;
 esac
 case $cmd in
@@ -593,17 +647,29 @@ send)
 	;;
 escape)
 	[ $# -eq 1 ] || usage
-	parse "$1"
-	case $kind in serve | session)
-		echo "sfy-rex escape: $1 is the sfy process or a session address, so escape refuses it" >&2
-		exit 64
-		;;
-	esac
+	refuse_shared escape "$1"
 	find_rex
 	escape "$@"
 	;;
+keys)
+	[ $# -ge 2 ] || usage
+	refuse_shared keys "$1"
+	name=$1
+	shift
+	valid_keys "$@"
+	find_rex
+	keys "$name" "$@"
+	;;
+type)
+	[ $# -eq 2 ] || usage
+	refuse_shared type "$1"
+	find_rex
+	type_text "$@"
+	;;
 capture)
 	[ $# -eq 1 ] || usage
+	case $lines in *[!0-9]* | 0) usage ;; esac
+	[ "$flags" = prefix ] || refuse_shared capture "$1"
 	find_rex
 	capture "$@"
 	;;
