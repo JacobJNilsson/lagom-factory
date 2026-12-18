@@ -16,12 +16,91 @@
 # tmux fails, for example because the session does not exist. panes prints
 # each NAME that has a session, one per line. It prints nothing and exits 0
 # when tmux has no server. Anything else prints the usage and exits 64.
+#
+# The lead's pane is the session S itself, so these commands take --name S
+# instead of a prefix:
+#   sfy-tmux capture --name S [--lines N]
+#   sfy-tmux keys --name S KEY...
+#   sfy-tmux type --name S TEXT
+#
+# capture prints the screen without its trailing blank lines, and with --lines
+# N only the last N lines of the screen and the scrollback. keys presses each
+# KEY, named as Rex names it: enter, escape, tab, shift+tab, up, down, left,
+# right, backspace, pageup, pagedown or ctrl+c. Any other key exits 64. type
+# types TEXT as it is and presses no Enter. No message holds a key, a TEXT or a
+# screen.
 
 EX_USAGE=64
 
 usage() {
-	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME..." >&2
+	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT" >&2
 	exit $EX_USAGE
+}
+
+# tmux_key KEY prints the tmux name of a Rex key, or exits 64.
+tmux_key() {
+	case $1 in
+	enter) echo Enter ;;
+	escape) echo Escape ;;
+	tab) echo Tab ;;
+	shift+tab) echo BTab ;;
+	up) echo Up ;;
+	down) echo Down ;;
+	left) echo Left ;;
+	right) echo Right ;;
+	backspace) echo BSpace ;;
+	pageup) echo PPage ;;
+	pagedown) echo NPage ;;
+	ctrl+c) echo C-c ;;
+	*) echo "sfy-tmux keys: a key is not in the list" >&2 && exit $EX_USAGE ;;
+	esac
+}
+
+# named_pane CMD ARGS... runs keys, type or capture on the session that --name
+# gives.
+named_pane() {
+	cmd=$1
+	shift
+	[ $# -ge 2 ] && [ "$1" = --name ] || usage
+	target="=$2:"
+	shift 2
+	case $cmd in
+	keys)
+		[ $# -ge 1 ] || usage
+		n=$#
+		for k in "$@"; do
+			tmux_name=$(tmux_key "$k") || exit $EX_USAGE
+			set -- "$@" "$tmux_name"
+		done
+		shift $n
+		tmux send-keys -t "$target" "$@"
+		;;
+	type)
+		[ $# -eq 1 ] || usage
+		tmux send-keys -t "$target" -l -- "$1"
+		;;
+	capture)
+		lines=
+		if [ $# -eq 2 ] && [ "$1" = --lines ]; then
+			lines=$2
+			case $lines in '' | *[!0-9]* | 0) usage ;; esac
+		else
+			[ $# -eq 0 ] || usage
+		fi
+		if [ -z "$lines" ]; then
+			screen=$(tmux capture-pane -p -J -t "$target") || exit 1
+		else
+			screen=$(tmux capture-pane -p -J -t "$target" -S "-$lines") || exit 1
+		fi
+		# The command substitution dropped the blank lines that end the screen.
+		if [ -z "$lines" ]; then
+			printf '%s\n' "$screen"
+		else
+			printf '%s\n' "$screen" | tail -n "$lines"
+		fi
+		;;
+	*) usage ;;
+	esac
 }
 
 # session NAME prints the tmux session of the agent NAME.
@@ -30,6 +109,10 @@ session() {
 }
 
 [ $# -ge 3 ] || usage
+if [ "$2" = --name ]; then
+	named_pane "$@"
+	exit
+fi
 [ "$2" = --prefix ] || usage
 cmd=$1 prefix=$3
 shift 3

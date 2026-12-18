@@ -66,6 +66,16 @@ export NO_SERVER
 check "panes with no server prints nothing" 0 "" "tmux list-sessions -F #{session_name}" panes --prefix lfy-app- worker-t1
 unset NO_SERVER
 
+check "capture --name reads the session itself" 0 "screen of worker-t2" "tmux capture-pane -p -J -t =worker-t2:" capture --name worker-t2
+check "capture --lines asks tmux for the scrollback" 0 "screen of worker-t2" "tmux capture-pane -p -J -t =worker-t2: -S -30" capture --name worker-t2 --lines 30
+check "capture --lines rejects a word" 64 "" "" capture --name worker-t2 --lines many
+check "keys maps each Rex key to its tmux name" 0 "" "tmux send-keys -t =worker-t2: Enter Escape Tab BTab Up Down Left Right BSpace PPage NPage C-c" keys --name worker-t2 enter escape tab shift+tab up down left right backspace pageup pagedown ctrl+c
+check "keys with an unknown key sends nothing" 64 "" "" keys --name worker-t2 enter f5
+check "keys without a key calls no tmux" 64 "" "" keys --name worker-t2
+check "type sends the text literally with no Enter" 0 "" "tmux send-keys -t =worker-t2: -l -- two words" type --name worker-t2 "two words"
+check "type in a missing session fails" 1 "" "tmux send-keys -t =worker-t9: -l -- hi" type --name worker-t9 hi
+check "a --name command with an unknown name calls no tmux" 64 "" "" panes --name worker-t2 x
+
 check "capture without --prefix calls no tmux" 64 "" "" capture worker-t1
 check "enter without --prefix calls no tmux" 64 "" "" enter worker-t1
 check "panes without --prefix calls no tmux" 64 "" "" panes worker-t1
