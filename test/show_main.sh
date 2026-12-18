@@ -2,7 +2,7 @@
 # Runs bin/sfy-rex show-main against test/fake/rex. The fake answers block ls
 # with a saved reply. test/block-ls.json is a reply from
 # rex block ls -s sfy-main --json (rex 0.1.0 beta) with the ids replaced. It
-# holds the labels shell, sfy-notes and sfy-status. The script only looks for
+# holds the labels shell, sfy-notes and sfy-status, the old names of the panes. The script only looks for
 # the label strings.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -73,39 +73,41 @@ ls_b="--autostart=false block ls -s session:1 --json"
 ls_s="--autostart=false block ls -s session:1 --json"
 ls_none="--autostart=false block ls --json"
 check "block anchor, state folder from SFY_HOME" "$ls_b
-split -b b1 --split=above --focus=false --label sfy-status -- $v /s/status.md
-split -b b1 --split=right --focus=false --label sfy-notes -- $v /s/notes.md" \
+split -b b1 --split=above --focus=false --label status -- $v /s/status.md
+split -b b1 --split=right --focus=false --label notes -- $v /s/notes.md" \
   "$nopanes" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 ARG=/f/app
 check "session anchor, state folder from the argument" "$ls_s
-split -s session:1 --split=above --focus=false --label sfy-status -- $v /f/app/status.md
-split -s session:1 --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" \
+split -s session:1 --split=above --focus=false --label status -- $v /f/app/status.md
+split -s session:1 --split=right --focus=false --label notes -- $v /f/app/notes.md" \
   "$nopanes" REX_SESSION=session:1
 ARG=/f/web
 check "argument wins over SFY_HOME" "$ls_s
-split -s session:1 --split=above --focus=false --label sfy-status -- $v /f/web/status.md
-split -s session:1 --split=right --focus=false --label sfy-notes -- $v /f/web/notes.md" \
+split -s session:1 --split=above --focus=false --label status -- $v /f/web/status.md
+split -s session:1 --split=right --focus=false --label notes -- $v /f/web/notes.md" \
   "$nopanes" REX_SESSION=session:1 SFY_HOME=/f/app
 ARG=
 check "no state folder, no call, no ~/.sfy fallback" "" "$nopanes" REX_SESSION=session:1
 ARG=
 # F5: with only REX_BLOCK set, block ls takes the default scope, not an empty session.
 check "only REX_BLOCK set" "$ls_none
-split -b b1 --split=above --focus=false --label sfy-status -- $v /s/status.md
-split -b b1 --split=right --focus=false --label sfy-notes -- $v /s/notes.md" \
+split -b b1 --split=above --focus=false --label status -- $v /s/status.md
+split -b b1 --split=right --focus=false --label notes -- $v /s/notes.md" \
   "$nopanes" REX_BLOCK=b1 SFY_HOME=/s
 check "creator_name sfy-status is no status pane" "$ls_b
-split -b b1 --split=above --focus=false --label sfy-status -- $v /s/status.md
-split -b b1 --split=right --focus=false --label sfy-notes -- $v /s/notes.md" \
+split -b b1 --split=above --focus=false --label status -- $v /s/status.md
+split -b b1 --split=right --focus=false --label notes -- $v /s/notes.md" \
   "$lookalike" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
-check "panes exist, no second pair" "$ls_b" "$panes" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
+check "panes with the old labels, no second pair" "$ls_b" "$panes" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
+sed -e 's/"sfy-notes"/"notes"/' -e 's/"sfy-status"/"status"/' "$panes" > "$tmp/new-labels.json"
+check "panes with the new labels, no second pair" "$ls_b" "$tmp/new-labels.json" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 check "no Rex variables, no call" "" "$panes" SFY_HOME=/s
 
 # Without mdwatch, each pane runs a redraw loop and keeps its label.
 loop='sh -c while :; do clear; cat "$1"; sleep 2; done sh'
 check "no viewer, redraw loop" "$ls_b
-split -b b1 --split=above --focus=false --label sfy-status -- $loop /s/status.md
-split -b b1 --split=right --focus=false --label sfy-notes -- $loop /s/notes.md" \
+split -b b1 --split=above --focus=false --label status -- $loop /s/status.md
+split -b b1 --split=right --focus=false --label notes -- $loop /s/notes.md" \
   "$nopanes" HOME="$tmp/bare" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 check "no viewer, panes exist, no second pair" "$ls_b" "$panes" HOME="$tmp/bare" REX_BLOCK=b1 REX_SESSION=session:1 SFY_HOME=/s
 
@@ -116,8 +118,8 @@ ls_web="--autostart=false block ls -s leads -w web --json"
 ARG="/f/app app-lead"
 check "lead in leads, own window" "$ls_app
 $ls_app
-split -b block:aaaa --split=above --focus=false --label sfy-status -- $v /f/app/status.md
-split -b block:aaaa --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" "$nopanes" SFY_HOME=/f/app REX_SESSION=session:1
+split -b block:aaaa --split=above --focus=false --label status -- $v /f/app/status.md
+split -b block:aaaa --split=right --focus=false --label notes -- $v /f/app/notes.md" "$nopanes" SFY_HOME=/f/app REX_SESSION=session:1
 ARG="/f/web web-lead"
 flags="--factory web --agent lead --kind lead"
 check "second lead window with both labels gets no panes" "$ls_web
@@ -125,8 +127,8 @@ $ls_web" "$nopanes" SFY_HOME=/f/web REX_SESSION=session:1
 flags="--factory app --agent lead --kind lead"
 ARG="/f/app block:b1"
 check "address as name keeps the old path" "$ls_b
-split -b b1 --split=above --focus=false --label sfy-status -- $v /f/app/status.md
-split -b b1 --split=right --focus=false --label sfy-notes -- $v /f/app/notes.md" \
+split -b b1 --split=above --focus=false --label status -- $v /f/app/status.md
+split -b b1 --split=right --focus=false --label notes -- $v /f/app/notes.md" \
   "$nopanes" SFY_HOME=/f/app REX_BLOCK=b1 REX_SESSION=session:1
 ARG=
 

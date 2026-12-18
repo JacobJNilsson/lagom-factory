@@ -205,7 +205,7 @@ run "escape acme-sfy is refused" "" 64 escape acme-sfy
 # checks the window of the last version too.
 rm -r "$tmp/panes/tasks"
 WINDOW_LS_RC=1 run "start opens $w in a new tasks" "window ls -s tasks
-new tasks --window sfy-rex -c /work/d -- tail -f /dev/null
+new tasks --window idle -c /work/d -- tail -f /dev/null
 $look
 $mid
 window new -s tasks $w -c /work/d --keep-open --focus=false -- echo hi
@@ -309,7 +309,7 @@ n=jacobjnilsson-sfy
 look="--autostart=false block ls -s sfy -w jacobjnilsson --json"
 rm -rf "$tmp/panes/sfy"
 WINDOW_LS_RC=1 run "start $n opens jacobjnilsson in a new sfy" "window ls -s sfy
-new sfy --window sfy-rex -c /work/d -- tail -f /dev/null
+new sfy --window idle -c /work/d -- tail -f /dev/null
 $look
 window new -s sfy jacobjnilsson -c /work/d --keep-open --focus=false -- echo hi
 $look
@@ -348,7 +348,7 @@ lead_cases() {
   rm -rf "$tmp/panes/leads"
 
   WINDOW_LS_RC=1 run "start $n opens $w in a new leads" "window ls -s leads
-new leads --window sfy-rex -c /work/d -- tail -f /dev/null
+new leads --window idle -c /work/d -- tail -f /dev/null
 $look
 window new -s leads $w -c /work/d --keep-open --focus=false -- echo hi
 $look

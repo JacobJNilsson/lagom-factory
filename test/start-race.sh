@@ -34,7 +34,7 @@ export CALLS="$tmp/calls" SESSION="$tmp/session" WINDOWS="$tmp/windows" PATH="$t
 TMPDIR=$tmp/tmp-a sh "$script" start --factory factory-a --agent worker-a --kind worker factory-a-worker-a /work/d echo hi &
 TMPDIR=$tmp/tmp-b sh "$script" start --factory factory-b --agent worker-b --kind worker factory-b-worker-b /work/d echo hi &
 wait
-creates=$(grep -c '^new tasks --window sfy-rex ' "$CALLS" || true)
+creates=$(grep -c '^new tasks --window idle ' "$CALLS" || true)
 windows=$(grep -c '^window new -s tasks ' "$CALLS" || true)
 if [ "$creates" = 1 ] && [ "$windows" = 2 ]; then
   echo "ok   two concurrent starts from two factories create tasks once"
