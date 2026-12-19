@@ -54,6 +54,9 @@ done
 for phrase in 'reports no checks' 'If `gh pr merge` fails'; do
 	grep -qF "$phrase" "$repo/defaults/prompts/lead.d/pull-request.md" || fail "lead.d/pull-request.md does not say: $phrase"
 done
+for phrase in 'full user rights' '## Unsandboxed'; do
+	grep -qF "$phrase" "$repo/defaults/prompts/lead.d/unsandboxed.md" || fail "lead.d/unsandboxed.md does not say: $phrase"
+done
 [ ! -e "$repo/defaults/prompts/main.d" ] || fail "defaults/prompts/main.d still exists"
 if grep -rnF 'main.d/' "$repo/defaults/prompts"; then
 	fail "a file under defaults/prompts names main.d/"

@@ -141,6 +141,8 @@ An update can break a factory in four ways:
 - A prompt override that keeps its own copy of a shared rule. The merge-risk rating rules moved to `defaults/prompts/shared/merge-risk-rating.md`. An override of `pull-request.md` or `merge-risk.md` keeps its own copy of the rules and does not follow later changes to the shared file.
 - A renamed prompt file. Your override in `.sfy/prompts/` then no longer replaces the default. The move from `prompts/main.d/` to `defaults/prompts/lead.d/` is one case.
 
+The `## Unsandboxed` section needs sfy 0.25.0 or newer. An older sfy ignores the section, and the commands stay in the sandbox.
+
 Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
 ## Layout
@@ -167,6 +169,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Answer the operator first | `defaults/prompts/lead.d/answer-first.md` | `.sfy/prompts/lead.d/answer-first.md` |
 | Worker skills, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
 | PR size limit | `defaults/prompts/shared/pr-size.md` | `.sfy/prompts/lead.d/pr-size.md`, `worker.d/pr-size.md` and `reviewer.d/pr-size.md` |
+| Which commands leave the sandbox | `defaults/prompts/lead.d/unsandboxed.md` | `.sfy/prompts/lead.d/unsandboxed.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
 | Merge-risk rating rules | `defaults/prompts/shared/merge-risk-rating.md` | `.sfy/prompts/worker.d/merge-risk-rating.md` and `reviewer.d/merge-risk-rating.md` |
