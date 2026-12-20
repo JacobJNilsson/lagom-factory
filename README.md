@@ -31,7 +31,7 @@ Do these steps in order.
 
 3. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
 4. Install sfy. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
-5. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. Workers push from a sandbox that hides `~/.ssh`, so an SSH key does not work there. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
+5. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
 6. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `lfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
 7. Install the tools and skills, link `lfy` and the other scripts into `~/.local/bin`, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
 
@@ -142,6 +142,8 @@ An update can break a factory in four ways:
 - A renamed prompt file. Your override in `.sfy/prompts/` then no longer replaces the default. The move from `prompts/main.d/` to `defaults/prompts/lead.d/` is one case.
 
 The `## Unsandboxed` section needs sfy 0.25.0 or newer. An older sfy ignores the section, and the commands stay in the sandbox.
+
+sfy 0.27.0 is the first release that hides the GitHub login (`~/.config/gh`) from agents. A factory with its own `deny_read` list must add `"~/.config/gh"` to it. A factory with its own `[session_rules.worker]` or `[session_rules.reviewer]` list must add the entries that lagom's `defaults/config.toml` sets for the pull request commands. A nearer list replaces the whole farther list, so a factory that skips this stays exposed or cannot open pull requests.
 
 Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
