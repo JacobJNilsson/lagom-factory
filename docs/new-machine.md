@@ -55,7 +55,7 @@ The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, in
    git config --global user.email "ID+LOGIN@users.noreply.github.com"
    ```
 
-9. Log in to GitHub, and give the token the `workflow` scope so workers can push CI files. At `gh auth login`, pick HTTPS as the git protocol. Workers push from a sandbox that hides `~/.ssh`, so an SSH key does not work there. Then run `gh auth setup-git`, so git uses the `gh` token. Use `https://github.com/...` URLs for the repos you give the factory.
+9. Log in to GitHub, and give the token the `workflow` scope so workers can push CI files. At `gh auth login`, pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Use `https://github.com/...` URLs for the repos you give the factory.
 
    ```sh
    gh auth login
