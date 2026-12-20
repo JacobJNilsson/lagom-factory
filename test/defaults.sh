@@ -57,6 +57,11 @@ done
 for phrase in 'full user rights' '## Unsandboxed'; do
 	grep -qF "$phrase" "$repo/defaults/prompts/lead.d/unsandboxed.md" || fail "lead.d/unsandboxed.md does not say: $phrase"
 done
+if grep -rnF 'gh repo clone' "$prompts/worker.d" "$prompts/reviewer.d"; then
+	fail "a worker or reviewer prompt holds gh repo clone"
+fi
+grep -qF -- '--no-hardlinks' "$prompts/worker.d/plan-tasks.md" || fail "worker.d/plan-tasks.md does not name --no-hardlinks"
+grep -qF 'plan-repos/' "$prompts/lead.d/plan-first.md" || fail "lead.d/plan-first.md does not name plan-repos/"
 [ ! -e "$repo/defaults/prompts/main.d" ] || fail "defaults/prompts/main.d still exists"
 if grep -rnF 'main.d/' "$repo/defaults/prompts"; then
 	fail "a file under defaults/prompts names main.d/"
