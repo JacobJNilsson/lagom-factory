@@ -1,5 +1,9 @@
 max_workers = 4
 
+# The task list shows open work. Finished tasks stay reachable with
+# sfy task list --archived and sfy task show.
+archive_after = "2h"
+
 # lfy factories run without terminal windows, also on a machine whose config
 # sets no headless key.
 headless = true
