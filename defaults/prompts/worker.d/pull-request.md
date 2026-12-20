@@ -5,11 +5,13 @@ This section applies to a task with a repo that has a GitHub remote. It extends 
 - Push the task branch only when sfy tells you to push. Then continue below.
 - Run `gh pr list --head <branch>` as a command of its own. It prints the pull requests of your branch.
 - If it lists an open pull request, you have pushed to it. Open no second pull request. Skip to the report.
-- Otherwise open one against the default branch. When the task's Description names a base branch, open it against that branch with `--base <branch>` instead. Load the `pr-description` skill and write the title and the body.
-  1. Write the body to a file in your folder, for example `pr-body.md`. Never commit it.
-  2. Run `gh pr create --title '<title>' --body-file pr-body.md` as a command of its own.
+- Otherwise open one against the default branch with `gh pr create --title '<title>' --body-file pr-body.md`. When the task's Description names a base branch, use `gh pr create --title '<title>' --base <branch> --body-file pr-body.md` instead. Load the `pr-description` skill and write the title and the body.
+  1. Write the body to `pr-body.md` in the current folder. The file always has this name. Never commit it.
+  2. Run the `gh pr create` command as a command of its own.
   3. Delete the body file right after the gh command, before any report.
 - If a merged or closed pull request exists for the branch and no open one, open a new pull request the same way.
+- The sandbox hides the GitHub login. `git fetch origin`, `gh pr list --head <branch>` and `gh pr create` leave the sandbox only in exactly the forms above. Give each one a call of its own, with no `cd`, pipe, `&&`, `$(...)` or redirection.
+- To update the remote refs, run `git fetch origin` in a call of its own. Other gh commands fail. When you need one, run `sfy report blocked`.
 - Run `sfy report pushed <summary>` last. The summary names the pull request.
 - Never merge, close or comment on the pull request. The main agent merges it.
 - Add no attribution lines, such as Co-Authored-By or Generated with, to commits or pull request descriptions.

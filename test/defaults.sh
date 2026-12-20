@@ -85,4 +85,28 @@ done
 lead_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.lead]") } in_rules' "$repo/defaults/config.toml")
 printf '%s\n' "$lead_rules" | grep -Fxq 'allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]' || fail "[session_rules.lead] in defaults/config.toml does not allow exactly the gh pr list, view, checks and update-branch commands"
 
+worker_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.worker]") } in_rules' "$repo/defaults/config.toml")
+printf '%s\n' "$worker_rules" | grep -Fxq 'allow = ["Bash(git fetch origin)", "Bash(gh pr list --head *)", "Bash(gh pr create --title * --body-file pr-body.md)"]' || fail "[session_rules.worker] in defaults/config.toml does not allow exactly git fetch origin, gh pr list --head and gh pr create"
+printf '%s\n' "$worker_rules" | grep -Fxq 'excluded_commands = ["git fetch origin", "gh pr list --head *", "gh pr create --title * --body-file pr-body.md"]' || fail "[session_rules.worker] in defaults/config.toml does not exclude exactly git fetch origin, gh pr list --head and gh pr create"
+reviewer_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.reviewer]") } in_rules' "$repo/defaults/config.toml")
+printf '%s\n' "$reviewer_rules" | grep -Fxq 'allow = ["Bash(gh pr view *)", "Bash(gh pr diff *)", "Bash(gh pr checks *)"]' || fail "[session_rules.reviewer] in defaults/config.toml does not allow exactly gh pr view, diff and checks"
+printf '%s\n' "$reviewer_rules" | grep -Fxq 'excluded_commands = ["gh pr view *", "gh pr diff *", "gh pr checks *"]' || fail "[session_rules.reviewer] in defaults/config.toml does not exclude exactly gh pr view, diff and checks"
+
+# Each excluded pattern needs a Bash(...) allow rule, and no table may hold a broad pattern.
+for rules in "$worker_rules" "$reviewer_rules"; do
+	printf '%s\n' "$rules" | grep -E '^excluded_commands' | grep -o '"[^"]*"' | tr -d '"' | while read -r pattern; do
+		printf '%s\n' "$rules" | grep -E '^allow' | grep -qF "\"Bash($pattern)\"" || fail "excluded pattern has no allow rule: $pattern"
+	done
+	for broad in '"gh *"' '"gh pr *"' '"gh api' '"git clone'; do
+		if printf '%s\n' "$rules" | grep -qF "$broad"; then
+			fail "a session_rules table holds a broad pattern: $broad"
+		fi
+	done
+done
+
+pr_prompt="$repo/defaults/prompts/worker.d/pull-request.md"
+for form in "gh pr create --title '<title>' --body-file pr-body.md" "gh pr create --title '<title>' --base <branch> --body-file pr-body.md"; do
+	grep -qF "\`$form\`" "$pr_prompt" || fail "worker.d/pull-request.md does not hold the form: $form"
+done
+
 echo "ok"
