@@ -28,3 +28,14 @@ includeCoAuthoredBy = false
 # The lead runs these gh commands in the pull request flow without a prompt.
 [session_rules.lead]
 allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]
+
+# These commands need the GitHub login, and the sandbox hides it. They leave the
+# sandbox only in exactly these forms. Each excluded command also needs an
+# allow rule, because auto-approval covers sandboxed commands only.
+[session_rules.worker]
+allow = ["Bash(git fetch origin)", "Bash(gh pr list --head *)", "Bash(gh pr create --title * --body-file pr-body.md)"]
+excluded_commands = ["git fetch origin", "gh pr list --head *", "gh pr create --title * --body-file pr-body.md"]
+
+[session_rules.reviewer]
+allow = ["Bash(gh pr view *)", "Bash(gh pr diff *)", "Bash(gh pr checks *)"]
+excluded_commands = ["gh pr view *", "gh pr diff *", "gh pr checks *"]
