@@ -130,4 +130,14 @@ Then start a factory with `lfy` in its folder, as in the [README](../README.md#s
 
 9. Run `machine/install.sh --check`, with `--multiplexer tmux` if you use tmux. Fix each item it lists.
 
+10. Optional: connect this Mac to sfy-web, so that you can start and control its factories from the sfy-web page. Follow [Connect a Mac](https://github.com/JacobJNilsson/sfy-web#connect-a-mac) in the sfy-web README. Then hide the agent's key from the agents of this Mac. A Mac lead or worker that reads `~/.config/sfy-web/id_ed25519` could dial agent-vps as this Mac. Set `deny_read` in `~/.sfy/config.toml` to the built-in list plus `~/.config/sfy-web` and `~/.config/gh`:
+
+    ```toml
+    deny_read = ["<each path of the built-in list>", "~/.config/sfy-web", "~/.config/gh"]
+    ```
+
+    The built-in list is in the `deny_read` row of the [sfy configuration docs](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md). Write it out in full, because a list in a nearer layer replaces the built-in list instead of adding to it. Run `sfy config` and check that the `deny_read` line names `~/.config/sfy-web` and the built-in paths.
+
+    The factories of a Mac run only while it is awake. When it sleeps, they stop, and the sfy-web page shows the Mac as "offline since" the time of its last heartbeat.
+
 Then start a factory with `lfy` in its folder, as in the [README](../README.md#start-your-first-factory). Update lagom with `git pull` in the clone and `lfy restart`.
