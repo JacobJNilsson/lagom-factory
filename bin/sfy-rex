@@ -377,10 +377,22 @@ ensure_session() {
 	rm -f "$lock"
 }
 
+# send NAME TEXT types TEXT in NAME's pane as one bracketed paste, then presses
+# Enter. A pane that reads the paste markers takes a long text as one message,
+# and does not answer a prompt with it line by line. Any end marker in TEXT is
+# removed, so TEXT cannot end the paste early.
 send() {
 	must_locate "$1"
+	esc=$(printf '\033')
+	text=$2
+	while :; do
+		case $text in
+		*"$esc[201~"*) text=${text%%"$esc[201~"*}${text#*"$esc[201~"} ;;
+		*) break ;;
+		esac
+	done
 	# shellcheck disable=SC2086
-	"$rex" send $scope_args -- "$2" && "$rex" send-key $scope_args enter
+	"$rex" send $scope_args -- "$esc[200~$text$esc[201~" && "$rex" send-key $scope_args enter
 }
 
 escape() {
