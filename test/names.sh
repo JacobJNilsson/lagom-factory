@@ -70,6 +70,10 @@ flags_for() {
   echo "--factory ${f:-default} --agent $a --kind $k"
 }
 
+esc=$(printf '\033')
+pre="$esc[200~"
+post="$esc[201~"
+
 live=$(cat "$here/process-live.json")
 dead=$(cat "$here/process-dead.json")
 missing=$(cat "$here/process-missing.txt")
@@ -82,14 +86,25 @@ b=block:02b2f4f4-fcf4-8382-91c3-56920e26b819
 # saw $REX_BLOCK. Send, alive and stop reach it with -s or -b, whatever pane
 # the operator focuses. Start never gets an address. Nothing looks in leads.
 export SFY_HOME="$tmp/factories/acme"
-run "send $a" "send -s $a -- hello
+run "send $a" "send -s $a -- ${pre}hello${post}
 send-key -s $a enter" 0 send $a hello
 BLOCK_OUT=$live run "alive $a" "--autostart=false block call -s $a process" 0 alive $a
-run "send $b" "send -b $b -- hello
+run "send $b" "send -b $b -- ${pre}hello${post}
 send-key -b $b enter" 0 send $b hello
 BLOCK_OUT=$live run "alive $b" "--autostart=false block call -b $b process" 0 alive $b
 blockmissing=$(cat "$here/process-block-missing.txt")
 BLOCK_OUT=$blockmissing BLOCK_RC=1 run "alive $b: pane closed" "--autostart=false block call -b $b process" 1 alive $b
+# send wraps the text, and only the text, in bracketed paste markers. Enter
+# follows the end marker. An end marker inside the text is removed, also one
+# that the removal of another end marker would rebuild.
+run "send a two-line text pastes it, then presses Enter" "send -b $b -- ${pre}one
+two${post}
+send-key -b $b enter" 0 send $b "one
+two"
+run "send strips an end marker from the text" "send -b $b -- ${pre}ab${post}
+send-key -b $b enter" 0 send $b "a${post}b"
+run "send strips a rebuilt end marker" "send -b $b -- ${pre}ab${post}
+send-key -b $b enter" 0 send $b "a$esc[2${post}01~b"
 run "stop $b closes only the pane" "--autostart=false block close $b" 0 stop $b
 run "escape $b" "--autostart=false send-key -b $b escape" 0 escape $b
 run "escape $a is refused" "" 64 escape $a
@@ -125,7 +140,7 @@ mid="--autostart=false block ls -s tasks -w acme/worker-t530 --json"
 mkdir -p "$tmp/panes/tasks/acme"
 cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/$w"
 run "send $w uses its block" "$look
-send -b $id -- hello
+send -b $id -- ${pre}hello${post}
 send-key -b $id enter" 0 send acme-worker-t530 hello
 run "escape $w uses its block" "$look
 --autostart=false send-key -b $id escape" 0 escape acme-worker-t530
@@ -150,7 +165,7 @@ old="$new9
 $mid9"
 cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/acme/worker-t9"
 run "send reaches the window of the last version" "$old
-send -b $id -- hello
+send -b $id -- ${pre}hello${post}
 send-key -b $id enter" 0 send acme-worker-t9 hello
 BLOCK_OUT=$live run "alive reaches the window of the last version" "$old
 --autostart=false block call -b $id process" 0 alive acme-worker-t9
@@ -158,7 +173,7 @@ run "escape reaches the window of the last version" "$old
 --autostart=false send-key -b $id escape" 0 escape acme-worker-t9
 rm "$tmp/panes/tasks/acme/worker-t9"
 run "send reaches the old window" "$old
-send -s acme-agents -w acme-worker-t9 -- hello
+send -s acme-agents -w acme-worker-t9 -- ${pre}hello${post}
 send-key -s acme-agents -w acme-worker-t9 enter" 0 send acme-worker-t9 hello
 BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in any place" "$old
 --autostart=false block call -s acme-agents -w acme-worker-t9 process" 1 alive acme-worker-t9
@@ -360,7 +375,7 @@ block rename -s leads $id $w" 0 start "$n" /work/d echo hi
     "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
   pane=${id%1}2
   run "send $n reaches the lead's pane" "$look
-send -b $pane -- hello
+send -b $pane -- ${pre}hello${post}
 send-key -b $pane enter" 0 send "$n" hello
   run "escape $n reaches the lead's pane" "$look
 --autostart=false send-key -b $pane escape" 0 escape "$n"
@@ -373,7 +388,7 @@ send-key -b $pane enter" 0 send "$n" hello
   sed -e 's/"shell"/"sfy-status"/' -e "s/\"worker-t1\"/\"$w lead\"/" \
     "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
   run "send $n reaches a pane labelled $w lead" "$look
-send -b $pane -- hello
+send -b $pane -- ${pre}hello${post}
 send-key -b $pane enter" 0 send "$n" hello
   BLOCK_OUT=$live run "alive $n reads a pane labelled $w lead" "$look
 --autostart=false block call -b $pane process" 0 alive "$n"
@@ -382,7 +397,7 @@ send-key -b $pane enter" 0 send "$n" hello
   sed -e 's/"shell"/"sfy-status"/' -e 's/"worker-t1"/"lead"/' \
     "$here/fixtures/rex/block-ls-three-labelled.json" >"$tmp/panes/leads/$w"
   run "send $n reaches a pane labelled lead" "$look
-send -b $pane -- hello
+send -b $pane -- ${pre}hello${post}
 send-key -b $pane enter" 0 send "$n" hello
   run "escape $n reaches a pane labelled lead" "$look
 --autostart=false send-key -b $pane escape" 0 escape "$n"
@@ -391,7 +406,7 @@ send-key -b $pane enter" 0 send "$n" hello
 
   rm "$tmp/panes/leads/$w"
   run "send $n reaches its old session" "$look
-send -s $n -- hello
+send -s $n -- ${pre}hello${post}
 send-key -s $n enter" 0 send "$n" hello
   run "escape $n reaches its old session" "$look
 --autostart=false send-key -s $n escape" 0 escape "$n"
