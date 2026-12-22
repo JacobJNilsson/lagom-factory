@@ -12,6 +12,7 @@
 #   sfy-rex capture [--lines N] --factory F --agent A --kind K NAME
 #   sfy-rex keys --factory F --agent A --kind K NAME KEY...
 #   sfy-rex type --factory F --agent A --kind K NAME TEXT
+#   sfy-rex paste --factory F --agent A --kind K NAME TEXT
 #   sfy-rex enter --prefix P NAME
 #   sfy-rex panes --prefix P NAME...
 #   sfy-rex whoami
@@ -48,10 +49,11 @@
 # keys NAME KEY... presses the keys in NAME's pane with one rex call. A KEY is
 # enter, escape, tab, shift+tab, up, down, left, right, backspace, pageup,
 # pagedown or ctrl+c, and any other key exits 64. type NAME TEXT types TEXT in
-# NAME's pane and presses no Enter. capture --lines N prints only the last N
-# lines of the screen and the scrollback. keys, type and capture with the names
-# flags refuse the sfy process and a session address with exit 64, as escape
-# does. No message holds a key, a TEXT or a screen.
+# NAME's pane and presses no Enter. paste NAME TEXT puts TEXT in NAME's pane as
+# one bracketed paste and presses no Enter. capture --lines N prints only the
+# last N lines of the screen and the scrollback. keys, type, paste and capture
+# with the names flags refuse the sfy process and a session address with exit 64,
+# as escape does. No message holds a key, a TEXT or a screen.
 #
 # whoami prints the lead's pane address (block:<uuid>) when Rex sets
 # $REX_BLOCK, else its session address (session:<uuid>), else nothing.
@@ -377,22 +379,36 @@ ensure_session() {
 	rm -f "$lock"
 }
 
-# send NAME TEXT types TEXT in NAME's pane as one bracketed paste, then presses
-# Enter. A pane that reads the paste markers takes a long text as one message,
-# and does not answer a prompt with it line by line. Any end marker in TEXT is
-# removed, so TEXT cannot end the paste early.
-send() {
-	must_locate "$1"
+# send_bracketed TEXT REXFLAG... types TEXT in the pane of $scope_args as one
+# bracketed paste, with REXFLAG before the rex command. A pane that reads the
+# paste markers takes a long text as one message, and does not answer a prompt
+# with it line by line. Any end marker in TEXT is removed, so TEXT cannot end the
+# paste early.
+send_bracketed() {
 	esc=$(printf '\033')
-	text=$2
+	text=$1
+	shift
 	while :; do
 		case $text in
-		*"$esc[201~"*) text=${text%%"$esc[201~"*}${text#*"$esc[201~"} ;;
+		*"${esc}[201~"*) text=${text%%"${esc}[201~"*}${text#*"${esc}[201~"} ;;
 		*) break ;;
 		esac
 	done
 	# shellcheck disable=SC2086
-	"$rex" send $scope_args -- "$esc[200~$text$esc[201~" && "$rex" send-key $scope_args enter
+	"$rex" "$@" send $scope_args -- "${esc}[200~$text${esc}[201~"
+}
+
+# send NAME TEXT pastes TEXT in NAME's pane, then presses Enter.
+send() {
+	must_locate "$1"
+	# shellcheck disable=SC2086
+	send_bracketed "$2" && "$rex" send-key $scope_args enter
+}
+
+# paste_text NAME TEXT pastes TEXT in NAME's pane and presses no Enter.
+paste_text() {
+	must_locate "$1"
+	send_bracketed "$2" --autostart=false
 }
 
 escape() {
@@ -602,7 +618,7 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | keys NAME KEY... | type NAME TEXT | alive NAME | stop NAME | capture [--lines N] NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | keys NAME KEY... | type NAME TEXT | paste NAME TEXT | alive NAME | stop NAME | capture [--lines N] NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
 	exit 64
 }
 
@@ -677,6 +693,12 @@ type)
 	refuse_shared type "$1"
 	find_rex
 	type_text "$@"
+	;;
+paste)
+	[ $# -eq 2 ] || usage
+	refuse_shared paste "$1"
+	find_rex
+	paste_text "$@"
 	;;
 capture)
 	[ $# -eq 1 ] || usage

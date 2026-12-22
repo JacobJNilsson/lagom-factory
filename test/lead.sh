@@ -1,7 +1,8 @@
 #!/bin/sh
-# Tests bin/lagom-lead against the real sfy-rex with a fake rex and a fake sfy
-# that prints a fixed sfy config --json. The factory folder is named app, so the
-# lead without an address is the window app of leads.
+# Tests bin/lagom-lead against the real sfy-rex and sfy-tmux with a fake rex, a
+# fake tmux and a fake sfy that prints a fixed sfy config --json. The factory
+# folder is named app, so the lead without an address is the window app of leads.
+# The fake tmux records each call and the text that load-buffer reads.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/lagom-lead
@@ -16,7 +17,12 @@ cat >"$tmp/bin/sfy" <<'SFY'
 #!/bin/sh
 echo '{"version":1,"factory":{"session_prefix":"app-"},"settings":{"multiplexer":{"value":"rex","source":"default"}}}'
 SFY
-chmod +x "$tmp/bin/sfy"
+cat >"$tmp/bin/tmux" <<'TMUX_FAKE'
+#!/bin/sh
+echo "tmux $*" >>"$CALLS"
+[ "$1" != load-buffer ] || { cat && echo; } >>"$CALLS"
+TMUX_FAKE
+chmod +x "$tmp/bin/sfy" "$tmp/bin/tmux"
 
 fail=0
 
@@ -34,7 +40,8 @@ check() {
     SFY_HOME="$tmp/app" PATH="$tmp/bin:$here/fake:$PATH" CALLS="$tmp/calls" PANES="$tmp/panes" \
       CAPTURE_OUT="one" sh "$script" "$@" >/dev/null 2>&1 || rc=$?
   fi
-  calls=$(cat "$tmp/calls")
+  # A tmux buffer name ends with a process id.
+  calls=$(sed 's/lagom-paste-[0-9]*/lagom-paste-PID/g' "$tmp/calls")
   if [ "$rc" = "$wantrc" ] && [ "$calls" = "$wantcalls" ]; then
     echo "ok   $desc"
   else
@@ -62,6 +69,19 @@ check "type refuses an empty text" 64 "" type ""
 long=$(awk 'BEGIN { for (i = 0; i < 4097; i++) printf "a" }')
 check "type refuses 4097 bytes" 64 "" type "$long"
 check "type takes 4096 bytes" 0 "--autostart=false send -b block:xyz -- ${long%a}" type "${long%a}"
+
+esc=$(printf '\033')
+lines=$(printf 'one\n\ttwo\nthree')
+check "paste gives Rex the lines between paste markers, with no Enter" 0 \
+  "--autostart=false send -b block:xyz -- ${esc}[200~$lines${esc}[201~" paste "$lines"
+check "paste gives tmux the lines as one bracketed paste, with no Enter" 0 \
+  "tmux load-buffer -b lagom-paste-PID -
+$lines
+tmux paste-buffer -p -r -d -b lagom-paste-PID -t =block:xyz:" paste --multiplexer tmux "$lines"
+check "paste refuses ESC" 64 "" paste "$(printf 'a\033b')"
+check "paste refuses a carriage return" 64 "" paste "$(printf 'a\rb')"
+check "paste refuses an empty text" 64 "" paste ""
+check "paste refuses 4097 bytes" 64 "" paste "$long"
 
 NO_HOME=1
 check "a missing SFY_HOME exits 64" 64 "" capture

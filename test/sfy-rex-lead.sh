@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tests how bin/sfy-rex reaches the lead's pane with capture, keys and type. The
-# fake rex records each call. The lead app-lead has its window app in leads, and
+# Tests how bin/sfy-rex reaches the lead's pane with capture, keys, type and
+# paste. The fake rex records each call. The lead app-lead has its window app in leads, and
 # the pane block:aaaa.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -67,6 +67,8 @@ check "type sends the text with no Enter" 0 "" \
   "--autostart=false send -b block:xyz -- two words" type $flags block:xyz "two words"
 check "type of the sfy process is refused" 64 "" "" type --factory app --agent sfy --kind process app-sfy hi
 check "type of a session address is refused" 64 "" "" type $flags session:xyz hi
+check "paste of the sfy process is refused" 64 "" "" paste --factory app --agent sfy --kind process app-sfy hi
+check "paste of a session address is refused" 64 "" "" paste $flags session:xyz hi
 }
 
 exit $fail

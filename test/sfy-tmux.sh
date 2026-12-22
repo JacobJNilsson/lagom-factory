@@ -25,6 +25,10 @@ if [ "$1" = list-sessions ]; then
   exit 0
 fi
 cmd=$1
+case $cmd in
+load-buffer) cat >/dev/null && exit 0 ;;
+delete-buffer) exit 0 ;;
+esac
 t=
 while [ $# -gt 0 ]; do [ "$1" = -t ] && t=$2; shift; done
 t=${t#=}
@@ -44,7 +48,8 @@ check() {
   : >"$tmp/calls"
   rc=0
   out=$(CALLS="$tmp/calls" SESSIONS="$tmp/sessions" PATH="$tmp/bin:$PATH" sh "$script" "$@" 2>/dev/null) || rc=$?
-  calls=$(cat "$tmp/calls")
+  # A buffer name ends with a process id.
+  calls=$(sed 's/lagom-paste-[0-9]*/lagom-paste-PID/g' "$tmp/calls")
   if [ "$rc" = "$wantrc" ] && [ "$out" = "$wantout" ] && [ "$calls" = "$wantcalls" ]; then
     ok "$desc"
   else
@@ -74,6 +79,9 @@ check "keys with an unknown key sends nothing" 64 "" "" keys --name worker-t2 en
 check "keys without a key calls no tmux" 64 "" "" keys --name worker-t2
 check "type sends the text literally with no Enter" 0 "" "tmux send-keys -t =worker-t2: -l -- two words" type --name worker-t2 "two words"
 check "type in a missing session fails" 1 "" "tmux send-keys -t =worker-t9: -l -- hi" type --name worker-t9 hi
+check "a failed paste deletes its buffer" 1 "" "tmux load-buffer -b lagom-paste-PID -
+tmux paste-buffer -p -r -d -b lagom-paste-PID -t =worker-t9:
+tmux delete-buffer -b lagom-paste-PID" paste --name worker-t9 hi
 check "a --name command with an unknown name calls no tmux" 64 "" "" panes --name worker-t2 x
 
 check "capture without --prefix calls no tmux" 64 "" "" capture worker-t1
