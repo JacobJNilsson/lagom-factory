@@ -333,8 +333,9 @@ The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that f
 - `lagom-lead capture [--lines N]` prints the last `N` lines of the pane as plain text. `N` is 200 by default and at most 2000.
 - `lagom-lead keys KEY...` presses at most 16 keys: `enter`, `escape`, `tab`, `shift+tab`, `up`, `down`, `left`, `right`, `backspace`, `pageup`, `pagedown` or `ctrl+c`.
 - `lagom-lead type TEXT` types one line of text and presses no Enter. The text has at most 4096 bytes. It refuses an empty text and any control character, a newline, a tab and ESC included. A newline is a key, so send Enter with `keys enter`.
+- `lagom-lead paste TEXT` puts a text in the pane as one bracketed paste and presses no Enter. The text has at most 4096 bytes and may hold newlines and tabs. It refuses an empty text and any other control character, a carriage return and ESC included. With tmux, the pane gets the paste markers only when its program has asked for bracketed paste.
 
-`type` and `keys` act at once, whatever the lead shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
+`type`, `paste` and `keys` act at once, whatever the lead shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -342,7 +343,7 @@ The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that f
 | 3 | The multiplexer failed, or the lead's pane is missing. |
 | 64 | Usage error, a refused argument, or `SFY_HOME` is not set or not a folder. |
 
-Run `sh test/lead.sh` to test the command against a fake `rex` and a fake `sfy`.
+Run `sh test/lead.sh` to test the command against a fake `rex`, a fake `tmux` and a fake `sfy`.
 
 ## Plan first
 

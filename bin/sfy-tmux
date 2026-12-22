@@ -22,18 +22,21 @@
 #   sfy-tmux capture --name S [--lines N]
 #   sfy-tmux keys --name S KEY...
 #   sfy-tmux type --name S TEXT
+#   sfy-tmux paste --name S TEXT
 #
 # capture prints the screen without its trailing blank lines, and with --lines
 # N only the last N lines of the screen and the scrollback. keys presses each
 # KEY, named as Rex names it: enter, escape, tab, shift+tab, up, down, left,
 # right, backspace, pageup, pagedown or ctrl+c. Any other key exits 64. type
-# types TEXT as it is and presses no Enter. No message holds a key, a TEXT or a
+# types TEXT as it is and presses no Enter. paste puts TEXT in the pane as one
+# paste and presses no Enter. tmux adds the paste markers only when the program
+# in the pane has asked for bracketed paste. No message holds a key, a TEXT or a
 # screen.
 
 EX_USAGE=64
 
 usage() {
-	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT" >&2
+	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT | paste --name S TEXT" >&2
 	exit $EX_USAGE
 }
 
@@ -56,8 +59,8 @@ tmux_key() {
 	esac
 }
 
-# named_pane CMD ARGS... runs keys, type or capture on the session that --name
-# gives.
+# named_pane CMD ARGS... runs keys, type, paste or capture on the session that
+# --name gives.
 named_pane() {
 	cmd=$1
 	shift
@@ -78,6 +81,18 @@ named_pane() {
 	type)
 		[ $# -eq 1 ] || usage
 		tmux send-keys -t "$target" -l -- "$1"
+		;;
+	paste)
+		[ $# -eq 1 ] || usage
+		# The paste has a buffer of its own, so it leaves the operator's
+		# buffers alone.
+		buffer=lagom-paste-$$
+		printf '%s' "$1" | tmux load-buffer -b "$buffer" - || exit 1
+		# -p adds the paste markers, -r keeps each newline and -d deletes
+		# the buffer.
+		tmux paste-buffer -p -r -d -b "$buffer" -t "$target" && return
+		tmux delete-buffer -b "$buffer"
+		return 1
 		;;
 	capture)
 		lines=

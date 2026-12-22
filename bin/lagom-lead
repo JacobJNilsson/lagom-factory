@@ -7,12 +7,15 @@
 #   lagom-lead capture [--lines N] [--multiplexer rex|tmux]
 #   lagom-lead keys [--multiplexer rex|tmux] KEY...
 #   lagom-lead type [--multiplexer rex|tmux] TEXT
+#   lagom-lead paste [--multiplexer rex|tmux] TEXT
 #
 # capture prints the last N lines (default 200, at most 2000) of the pane as
 # plain text. keys presses at most 16 keys: enter, escape, tab, shift+tab, up,
 # down, left, right, backspace, pageup, pagedown or ctrl+c. type types one line
-# of text, at most 4 KiB, and presses no Enter. Send Enter with keys. No message
-# holds a key, a text or a screen.
+# of text, at most 4 KiB, and presses no Enter. Send Enter with keys. paste puts
+# a text of at most 4 KiB in the pane as one bracketed paste and presses no
+# Enter. The text may hold newlines and tabs. No message holds a key, a text or a
+# screen.
 
 # Resolve this script's own path through links to find the adapters in the
 # same folder as the script itself.
@@ -48,7 +51,7 @@ die() {
 }
 
 usage() {
-	echo "usage: lagom-lead capture [--lines N] [--multiplexer rex|tmux] | keys [--multiplexer rex|tmux] KEY... | type [--multiplexer rex|tmux] TEXT" >&2
+	echo "usage: lagom-lead capture [--lines N] [--multiplexer rex|tmux] | keys [--multiplexer rex|tmux] KEY... | type [--multiplexer rex|tmux] TEXT | paste [--multiplexer rex|tmux] TEXT" >&2
 	exit $EX_USAGE
 }
 
@@ -92,12 +95,15 @@ lead_name() {
 	fi
 }
 
-# check_text TEXT refuses an empty text, a control character (a newline, a tab
-# and ESC included) and a text over 4 KiB.
+# check_text TEXT [ALLOWED] refuses an empty text, a control character (a
+# newline, a tab and ESC included) and a text over 4 KiB. ALLOWED is a tr set of
+# control characters that the text may hold.
 check_text() {
 	[ -n "$1" ] || die $EX_USAGE "the text is empty"
 	[ "$(printf '%s' "$1" | wc -c)" -le $MAX_TEXT ] || die $EX_USAGE "the text is over $MAX_TEXT bytes"
-	case $1 in
+	rest=$1
+	[ $# -eq 1 ] || rest=$(printf '%s' "$1" | tr -d "$2")
+	case $rest in
 	*[[:cntrl:]]*) die $EX_USAGE "the text holds a control character" ;;
 	esac
 }
@@ -197,6 +203,17 @@ type_text() {
 	adapter type "$1"
 }
 
+paste_text() {
+	mux_flag "$@"
+	shift $shifted
+	[ $# -eq 1 ] || usage
+	check_text "$1" '\n\t'
+	need_home
+	multiplexer "$muxflag"
+	lead_name
+	adapter paste "$1"
+}
+
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
@@ -204,5 +221,6 @@ case $cmd in
 capture) capture "$@" ;;
 keys) keys "$@" ;;
 type) type_text "$@" ;;
+paste) paste_text "$@" ;;
 *) usage ;;
 esac
