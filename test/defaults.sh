@@ -87,6 +87,15 @@ for kind in worker reviewer; do
 	fi
 done
 
+# Only the lead leaves fullscreen mode, so that its output stays in the scrollback.
+rex_lead_table=$(awk '/^\[/ { in_lead = ($0 == "[session_settings.lead]") } in_lead' "$repo/machine/rex.toml")
+printf '%s\n' "$rex_lead_table" | grep -Fxq 'env = { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1" }' || fail "the lead table in machine/rex.toml does not set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = \"1\""
+for kind in worker reviewer; do
+	if awk -v t="[session_settings.$kind]" '/^\[/ { in_t = ($0 == t) } in_t' "$repo/machine/rex.toml" | grep -q ALTERNATE_SCREEN; then
+		fail "the $kind table in machine/rex.toml disables the alternate screen"
+	fi
+done
+
 lead_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.lead]") } in_rules' "$repo/defaults/config.toml")
 printf '%s\n' "$lead_rules" | grep -Fxq 'allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]' || fail "[session_rules.lead] in defaults/config.toml does not allow exactly the gh pr list, view, checks and update-branch commands"
 

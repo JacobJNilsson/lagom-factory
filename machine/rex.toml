@@ -30,3 +30,9 @@ stop = '"$HOME/.local/bin/sfy-rex" stop --factory {factory} --agent {agent} --ki
 escape = '"$HOME/.local/bin/sfy-rex" escape --factory {factory} --agent {agent} --kind {kind} {name}'
 whoami = '"$HOME/.local/bin/sfy-rex" whoami'
 show_lead = '"$HOME/.local/bin/sfy-rex" show-main --factory {factory} --agent {agent} --kind {kind} {home} {name}'
+
+# With this variable, Claude Code draws the lead on the terminal's main screen.
+# The lead's output then stays in the scrollback, where lagom-lead capture and
+# the Rex window read it. Workers and reviewers keep fullscreen mode.
+[session_settings.lead]
+env = { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1" }
