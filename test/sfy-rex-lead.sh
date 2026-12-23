@@ -71,4 +71,34 @@ check "paste of the sfy process is refused" 64 "" "" paste --factory app --agent
 check "paste of a session address is refused" 64 "" "" paste $flags session:xyz hi
 }
 
+# A caller in a Rex pane of another session reaches the lead's pane all the same.
+export REX_SESSION=session:other REX_BLOCK=block:other
+export BLOCK_OUT='{"child":{}}'
+esc=$(printf '\033')
+pasted="${esc}[200~hi${esc}[201~"
+# shellcheck disable=SC2086
+{
+check "alive from another session" 0 "" \
+  "$ls_call
+--autostart=false block call -b block:aaaa process" alive $flags app-lead
+check "send from another session" 0 "" \
+  "$ls_call
+send -b block:aaaa -- $pasted
+send-key -b block:aaaa enter" send $flags app-lead hi
+check "keys from another session" 0 "" \
+  "$ls_call
+--autostart=false send-key -b block:aaaa enter" keys $flags app-lead enter
+check "type from another session" 0 "" \
+  "$ls_call
+--autostart=false send -b block:aaaa -- hi" type $flags app-lead hi
+check "paste from another session" 0 "" \
+  "$ls_call
+--autostart=false send -b block:aaaa -- $pasted" paste $flags app-lead hi
+check "capture from another session" 0 "$three" \
+  "$ls_call
+--autostart=false capture -s leads -b block:aaaa --unwrap --trim" capture $flags app-lead
+check "stop of a block address from another session" 0 "" \
+  "--autostart=false block close block:xyz" stop $flags block:xyz
+}
+
 exit $fail

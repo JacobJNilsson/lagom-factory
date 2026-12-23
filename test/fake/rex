@@ -13,7 +13,17 @@
 #                  (0). A nonzero BLOCK_LS_RC also applies to block ls with
 #                  -w, and then the fake prints BLOCK_LS_OUT.
 #   CAPTURE_OUT    reply of capture
+#
+# Real rex looks for a block only in the session that REX_SESSION or REX_BLOCK
+# names. The fake takes that to be a session without the block, so a call with
+# -b or block close fails while either variable is set. A block ls with neither -s
+# nor -w takes its scope from REX_BLOCK, so the fake fails it when that is unset.
 echo "$*" >> "$CALLS"
+if [ -n "${REX_SESSION:-}${REX_BLOCK:-}" ]; then
+  case " $* " in
+    *" -b "* | *" block close "*) echo "Error: block target not found" >&2; exit 3 ;;
+  esac
+fi
 s='' w=''
 for a; do
   case $prev in -s) s=$a ;; -w) w=$a ;; esac
@@ -28,6 +38,9 @@ case "$*" in
     [ -f "$PANES/$s/$w" ] || { echo "Error: window target \"$w\" not found"; exit 3; }
     cat "$PANES/$s/$w"
     ;;
-  *"block ls "*) printf '%s\n' "${BLOCK_LS_OUT:-}"; exit "${BLOCK_LS_RC:-0}" ;;
+  *"block ls "*)
+    [ -n "$s${REX_BLOCK:-}" ] || { echo "Error: block ls has no default scope" >&2; exit 3; }
+    printf '%s\n' "${BLOCK_LS_OUT:-}"; exit "${BLOCK_LS_RC:-0}"
+    ;;
   *" capture "*) printf '%s\n' "${CAPTURE_OUT:-}" ;;
 esac
