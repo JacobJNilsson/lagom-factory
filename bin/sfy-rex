@@ -580,10 +580,10 @@ show_main() {
 	if [ -n "$name" ] && locate "$name" && [ "$where" = new ] && [ "$kind" = lead ]; then
 		a1=-b a2=$id
 		scope="-s $session -w $window"
-	elif [ -n "${REX_BLOCK:-}" ]; then
-		a1=-b a2=$REX_BLOCK
-	elif [ -n "${REX_SESSION:-}" ]; then
-		a1=-s a2=$REX_SESSION
+	elif [ -n "$own_block" ]; then
+		a1=-b a2=$own_block
+	elif [ -n "$own_session" ]; then
+		a1=-s a2=$own_session
 	else
 		exit 0
 	fi
@@ -592,10 +592,11 @@ show_main() {
 	if [ -n "$scope" ]; then
 		# shellcheck disable=SC2086
 		listing=$("$rex" --autostart=false block ls $scope --json) || exit 1
-	elif [ -n "${REX_SESSION:-}" ]; then
-		listing=$("$rex" --autostart=false block ls -s "$REX_SESSION" --json) || exit 1
+	elif [ -n "$own_session" ]; then
+		listing=$("$rex" --autostart=false block ls -s "$own_session" --json) || exit 1
 	else
-		listing=$("$rex" --autostart=false block ls --json) || exit 1
+		# The default scope is the session of the caller's block.
+		listing=$(REX_BLOCK=$own_block "$rex" --autostart=false block ls --json) || exit 1
 	fi
 	nl='
 '
@@ -648,6 +649,11 @@ cmd=$1
 shift
 read_flags "$@"
 shift $shifted
+# Rex looks for a block only in the session that REX_SESSION or REX_BLOCK names,
+# and NAME's pane may be in another session. So the script unsets both. It keeps
+# their values for whoami and show-main, which need the caller's own pane.
+own_block=${REX_BLOCK:-} own_session=${REX_SESSION:-}
+unset REX_BLOCK REX_SESSION
 case $cmd in
 whoami | which) ;;
 capture) [ "$flags" != none ] || usage ;;
@@ -656,7 +662,7 @@ enter | panes) [ "$flags" = prefix ] || usage ;;
 esac
 case $cmd in
 whoami)
-	printf '%s' "${REX_BLOCK:-${REX_SESSION:-}}"
+	printf '%s' "${own_block:-$own_session}"
 	;;
 which)
 	[ $# -eq 0 ] || usage
