@@ -50,6 +50,8 @@ done
 for kind in worker reviewer; do
 	grep -rqF '## Merge risk' "$repo/defaults/prompts/$kind.d" || fail "$kind.d names no ## Merge risk section"
 done
+grep -rqF 'must stay under 10' "$prompts/worker.d" || fail "worker.d states no time budget for tests"
+grep -rqF 'name the fast test' "$prompts/reviewer.d" || fail "reviewer.d does not fail a slow test that a fast test replaces"
 [ -d "$repo/defaults/prompts/lead.d" ] || fail "no defaults/prompts/lead.d"
 for phrase in 'reports no checks' 'If `gh pr merge` fails'; do
 	grep -qF "$phrase" "$repo/defaults/prompts/lead.d/pull-request.md" || fail "lead.d/pull-request.md does not say: $phrase"

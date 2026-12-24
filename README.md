@@ -171,6 +171,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Notes rules | `defaults/prompts/lead.d/notes.md` | `.sfy/prompts/lead.d/notes.md` |
 | Answer the operator first | `defaults/prompts/lead.d/answer-first.md` | `.sfy/prompts/lead.d/answer-first.md` |
 | Worker skills, commits in a PR and test first | `defaults/prompts/worker.d/skills.md` | `.sfy/prompts/worker.d/skills.md` |
+| Time budget for tests in worker rules | `defaults/prompts/worker.d/fast-tests.md` | `.sfy/prompts/worker.d/fast-tests.md` |
 | PR size limit | `defaults/prompts/shared/pr-size.md` | `.sfy/prompts/lead.d/pr-size.md`, `worker.d/pr-size.md` and `reviewer.d/pr-size.md` |
 | Which commands leave the sandbox | `defaults/prompts/lead.d/unsandboxed.md` | `.sfy/prompts/lead.d/unsandboxed.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
@@ -216,7 +217,7 @@ The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prom
 
 ## Code standards in review
 
-`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. `defaults/prompts/reviewer.d/size.md` fails the round on a diff of more than 400 hand-written changed lines. It also fails the round on long if chains on strings, on tests that repeat setup, and on `unslop` findings. `defaults/prompts/worker.d/skills.md` holds the matching worker rules: which skills to load at which step, the PR size limit, commits in a PR and test first. Every lagom factory reads `defaults/`, so its reviewer gets `code-standards.md` and `size.md`, and every worker gets `skills.md`.
+`defaults/prompts/reviewer.d/code-standards.md` applies to a task with a repo whose diff changes code or tests. It tells the reviewer to load the `review-code` and `legible-code` skills and apply them to the diff. It also tells the reviewer to read the repo's `REVIEW.md` when one exists. The reviewer fails the round on a concern or a critical finding from these, with the finding in the verdict. A task that changes only prose follows the writing rules instead. `defaults/prompts/reviewer.d/size.md` fails the round on a diff of more than 400 hand-written changed lines. It also fails the round on long if chains on strings, on tests that repeat setup, on a new slow test that a fast test can replace, and on `unslop` findings. `defaults/prompts/worker.d/skills.md` holds the matching worker rules: which skills to load at which step, the PR size limit, commits in a PR and test first. Every lagom factory reads `defaults/`, so its reviewer gets `code-standards.md` and `size.md`, and every worker gets `skills.md`.
 
 ## Commit shape
 
