@@ -166,6 +166,7 @@ Each default below works out of the box. The table says how to override it. Over
 | The lead runs `gh pr list`, `gh pr view`, `gh pr checks` and `gh pr update-branch` without a prompt. `gh pr merge` still asks | `[session_rules.lead]` in `defaults/config.toml` | `[session_rules.lead]` in `.sfy/config.toml` |
 | Workers run `git fetch origin`, `gh pr list --head` and `gh pr create --title * --body-file pr-body.md` outside the sandbox, and reviewers run `gh pr view`, `gh pr diff` and `gh pr checks` there. The commands need the GitHub login, which the sandbox hides | `[session_rules.worker]` and `[session_rules.reviewer]` in `defaults/config.toml` | the same tables in `.sfy/config.toml`. A list there replaces the default list |
 | tmux as multiplexer, sfy's default. `./install.sh --rex` sets Rex | `machine/rex.toml`, `bin/sfy-rex` | `multiplexer` in `~/.sfy/config.toml` |
+| With Rex, a message stays apart from text in the input box of Claude Code: `send --stash` | `machine/rex.toml` | `send` in `[multiplexers.rex]` of `.sfy/config.toml`, as in [Text in the input box](#text-in-the-input-box) |
 | Plan model `claude-opus-5-5` | `defaults/prompts/lead.d/plan-first.md` | `.sfy/prompts/lead.d/plan-first.md` |
 | Branch names | `defaults/prompts/lead.d/branch-type.md`, `defaults/prompts/worker.d/branch-names.md` | the files of the same names in `.sfy/prompts/` |
 | Notes rules | `defaults/prompts/lead.d/notes.md` | `.sfy/prompts/lead.d/notes.md` |
@@ -267,6 +268,21 @@ An old agents session keeps its placeholder window after its last worker ends. R
 rex window ls -s <prefix>agents
 rex kill <prefix>agents
 ```
+
+### Text in the input box
+
+`sfy-rex send` pastes a message into the agent's pane and presses Enter. The `send` template passes `--stash`, so text that someone left in the input box does not join the message. In one write, `send` types `x`, presses Ctrl+S and pastes the message. Then it presses Enter and Backspace. Ctrl+S is Claude Code's stash key. It moves the text of the box aside, and the text comes back after the message. The `x` makes sure that the box holds something, because Ctrl+S on an empty box brings an old stash back. Backspace removes the `x` that returns to an empty box.
+
+One limit is accepted: a slash command or a `!` line in the box stays stashed and does not come back by itself.
+
+Another agent program may read Ctrl+S as "stop the output". A factory that runs one turns the flag off in `.sfy/config.toml` in its working folder, then runs `lfy restart`:
+
+```toml
+[multiplexers.rex]
+send = '"$HOME/.local/bin/sfy-rex" send --factory {factory} --agent {agent} --kind {kind} {name} {text}'
+```
+
+The `config.toml` in the factory folder does not work for this, because `~/.sfy` wins over it. `lagom-lead type` and `lagom-lead paste` never stash, so they edit the box as it is.
 
 ### Main agent layout
 
