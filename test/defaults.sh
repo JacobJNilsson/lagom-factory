@@ -80,6 +80,7 @@ if grep -Eq '^multiplexer[ =]|^\[multiplexers' "$repo/defaults/config.toml"; the
 fi
 grep -q '^multiplexer = "rex"' "$repo/machine/rex.toml" || fail "machine/rex.toml has no multiplexer"
 grep -q '^show_lead = .*show-main .*{home} {name}' "$repo/machine/rex.toml" || fail "machine/rex.toml has no show_lead with {home} and {name}"
+grep -q '^send = .* send .*--kind {kind} --stash {name} {text}' "$repo/machine/rex.toml" || fail "machine/rex.toml has no send with --stash"
 
 lead_table=$(awk '/^\[/ { in_lead = ($0 == "[session_settings.lead]") } in_lead' "$repo/defaults/config.toml")
 printf '%s\n' "$lead_table" | grep -Eq '^env = \{ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1" \}$' || fail "the lead table in defaults/config.toml does not set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = \"1\""

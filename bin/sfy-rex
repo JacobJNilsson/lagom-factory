@@ -4,7 +4,7 @@
 #
 # Usage:
 #   sfy-rex start NAME DIR COMMAND...
-#   sfy-rex send NAME TEXT
+#   sfy-rex send [--stash] NAME TEXT
 #   sfy-rex escape NAME
 #   sfy-rex alive NAME
 #   sfy-rex stop NAME
@@ -45,6 +45,10 @@
 # the lead's turn. escape refuses sfy, a name ending in -sfy and a session
 # address with exit 64. A session may hold other panes, so Escape there could
 # reach the wrong pane.
+#
+# send NAME TEXT pastes TEXT in NAME's pane and presses Enter. --stash is for a
+# pane that runs Claude Code. It keeps text that is in the input box apart from
+# TEXT. A slash command or a ! line in the box stays stashed.
 #
 # keys NAME KEY... presses the keys in NAME's pane with one rex call. A KEY is
 # enter, escape, tab, shift+tab, up, down, left, right, backspace, pageup,
@@ -379,15 +383,15 @@ ensure_session() {
 	rm -f "$lock"
 }
 
-# send_bracketed TEXT REXFLAG... types TEXT in the pane of $scope_args as one
-# bracketed paste, with REXFLAG before the rex command. A pane that reads the
-# paste markers takes a long text as one message, and does not answer a prompt
-# with it line by line. Any end marker in TEXT is removed, so TEXT cannot end the
-# paste early.
+# send_bracketed BEFORE TEXT REXFLAG... types BEFORE and then TEXT, as one
+# bracketed paste, in the pane of $scope_args in one write. REXFLAG goes before
+# the rex command. A pane that reads the paste markers takes a long text as one
+# message, and does not answer a prompt with it line by line. Any end marker in
+# TEXT is removed, so TEXT cannot end the paste early.
 send_bracketed() {
 	esc=$(printf '\033')
-	text=$1
-	shift
+	before=$1 text=$2
+	shift 2
 	while :; do
 		case $text in
 		*"${esc}[201~"*) text=${text%%"${esc}[201~"*}${text#*"${esc}[201~"} ;;
@@ -395,20 +399,30 @@ send_bracketed() {
 		esac
 	done
 	# shellcheck disable=SC2086
-	"$rex" "$@" send $scope_args -- "${esc}[200~$text${esc}[201~"
+	"$rex" "$@" send $scope_args -- "$before${esc}[200~$text${esc}[201~"
 }
 
-# send NAME TEXT pastes TEXT in NAME's pane, then presses Enter.
+# send NAME TEXT pastes TEXT in NAME's pane, then presses Enter. With $stash
+# set, text that is already in the input box of Claude Code does not join TEXT:
+# Ctrl+S stashes it, and Claude Code puts it back after the message. A slash
+# command or a ! line stays stashed. In another agent program Ctrl+S may stop
+# the output.
 send() {
 	must_locate "$1"
+	before=''
+	# Ctrl+S on an empty box brings an old stash back, so x goes in first.
+	[ -z "$stash" ] || before=x$(printf '\023')
 	# shellcheck disable=SC2086
-	send_bracketed "$2" && "$rex" send-key $scope_args enter
+	send_bracketed "$before" "$2" && "$rex" send-key $scope_args enter || return
+	# An empty box gets the x back after Enter.
+	# shellcheck disable=SC2086
+	[ -z "$stash" ] || "$rex" send-key $scope_args backspace
 }
 
 # paste_text NAME TEXT pastes TEXT in NAME's pane and presses no Enter.
 paste_text() {
 	must_locate "$1"
-	send_bracketed "$2" --autostart=false
+	send_bracketed '' "$2" --autostart=false
 }
 
 escape() {
@@ -619,7 +633,7 @@ pane() {
 }
 
 usage() {
-	echo "usage: sfy-rex start NAME DIR COMMAND... | send NAME TEXT | escape NAME | keys NAME KEY... | type NAME TEXT | paste NAME TEXT | alive NAME | stop NAME | capture [--lines N] NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
+	echo "usage: sfy-rex start NAME DIR COMMAND... | send [--stash] NAME TEXT | escape NAME | keys NAME KEY... | type NAME TEXT | paste NAME TEXT | alive NAME | stop NAME | capture [--lines N] NAME | enter NAME | panes NAME... | whoami | which | show-main [HOME [NAME]]" >&2
 	exit 64
 }
 
@@ -675,6 +689,8 @@ start)
 	start "$@"
 	;;
 send)
+	stash=''
+	[ "${1:-}" != --stash ] || { stash=1 && shift; }
 	[ $# -eq 2 ] || usage
 	find_rex
 	send "$@"

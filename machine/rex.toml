@@ -20,7 +20,11 @@ multiplexer = "rex"
 # sfy passes the factory, the agent and its kind before the name. This needs
 # the sfy feature template-agent.
 start = '"$HOME/.local/bin/sfy-rex" start --factory {factory} --agent {agent} --kind {kind} {name} {dir} {command}'
-send = '"$HOME/.local/bin/sfy-rex" send --factory {factory} --agent {agent} --kind {kind} {name} {text}'
+# --stash keeps text that is in the input box apart from the message. It presses
+# Ctrl+S, which only Claude Code is known to read as stash. A factory with
+# another agent program sets this send without --stash in .sfy/config.toml in
+# its working folder.
+send = '"$HOME/.local/bin/sfy-rex" send --factory {factory} --agent {agent} --kind {kind} --stash {name} {text}'
 alive = '"$HOME/.local/bin/sfy-rex" alive --factory {factory} --agent {agent} --kind {kind} {name}'
 stop = '"$HOME/.local/bin/sfy-rex" stop --factory {factory} --agent {agent} --kind {kind} {name}'
 # sfy unstick runs escape to deny a tool call at a stuck permission prompt in a

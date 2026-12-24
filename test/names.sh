@@ -26,7 +26,9 @@ run() {
   panes) # Every name is a task, so the lead is not a name to give.
     p=$(prefix_of)
     set -- panes --prefix "$p" $(printf '%s\n' "$@" | grep -vx "${p}lead") ;;
-  *) name=$1; shift; set -- "$sub" $(flags_for "$name") "$name" "$@" ;;
+  *) stash=
+    [ "$1" != --stash ] || { stash=$1; shift; }
+    name=$1; shift; set -- "$sub" $(flags_for "$name") $stash "$name" "$@" ;;
   esac
   : > "$tmp/calls"
   rc=0
@@ -105,6 +107,18 @@ run "send strips an end marker from the text" "send -b $b -- ${pre}ab${post}
 send-key -b $b enter" 0 send $b "a${post}b"
 run "send strips a rebuilt end marker" "send -b $b -- ${pre}ab${post}
 send-key -b $b enter" 0 send $b "a$esc[2${post}01~b"
+
+# send --stash keeps text in the input box apart from the message. It writes x,
+# Ctrl+S and the paste as one write, and presses Backspace after Enter.
+ctrl_s=$(printf '\023')
+stashed="send -b $b -- x$ctrl_s${pre}ab${post}"
+run "send --stash stashes the box, pastes, then presses Enter and Backspace" "$stashed
+send-key -b $b enter
+send-key -b $b backspace" 0 send --stash $b "a${post}b"
+FAIL_CALL='send *' run "send --stash: a failed write presses no key" "$stashed" 1 send --stash $b "a${post}b"
+FAIL_CALL='send-key * enter' run "send --stash: a failed Enter presses no Backspace" "$stashed
+send-key -b $b enter" 1 send --stash $b "a${post}b"
+unset FAIL_CALL
 run "stop $b closes only the pane" "--autostart=false block close $b" 0 stop $b
 run "escape $b" "--autostart=false send-key -b $b escape" 0 escape $b
 run "escape $a is refused" "" 64 escape $a
