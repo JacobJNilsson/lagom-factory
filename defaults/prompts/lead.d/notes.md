@@ -28,8 +28,11 @@ These rules replace the built-in "Keep notes.md short" section.
 - Write the exact commands of each action in `notes.md`.
 - This holds for every channel that reaches you.
 - Write the item into `notes.md` in the same turn, before you send the message.
-- Let the message only point at the item, for example "See notes, question 2."
-- Before you end a turn whose message asks the operator anything, check that `notes.md` holds that item.
+- You have a canvas when this prompt has a Web section that gives you one. The operator then works from the web page and cannot see `notes.md`.
+- With a canvas, also put every question and action in its Questions tab, with the exact commands, before you send the message.
+- Let the message only point at the item, in a place the operator can see. With a canvas, write for example "See the canvas, Questions tab: Unblock the money lead." Without one, write for example "See notes, question 2."
+- With a canvas, never name `notes.md`, its item numbers or another file the operator cannot open in a message to the operator.
+- Before you end a turn whose message asks the operator anything, check that `notes.md` holds that item. With a canvas, check that the Questions tab holds it too.
 
 ### Content
 

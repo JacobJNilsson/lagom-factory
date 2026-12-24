@@ -64,6 +64,10 @@ if grep -rnF 'gh repo clone' "$prompts/worker.d" "$prompts/reviewer.d"; then
 fi
 grep -qF -- '--no-hardlinks' "$prompts/worker.d/plan-tasks.md" || fail "worker.d/plan-tasks.md does not name --no-hardlinks"
 grep -qF 'plan-repos/' "$prompts/lead.d/plan-first.md" || fail "lead.d/plan-first.md does not name plan-repos/"
+# The operator who uses the web page cannot open notes.md.
+for phrase in 'Questions tab' 'With a canvas, never name `notes.md`'; do
+	grep -qF "$phrase" "$prompts/lead.d/notes.md" || fail "lead.d/notes.md does not say: $phrase"
+done
 [ ! -e "$repo/defaults/prompts/main.d" ] || fail "defaults/prompts/main.d still exists"
 if grep -rnF 'main.d/' "$repo/defaults/prompts"; then
 	fail "a file under defaults/prompts names main.d/"
