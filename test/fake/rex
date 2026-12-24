@@ -13,16 +13,12 @@
 #                  (0). A nonzero BLOCK_LS_RC also applies to block ls with
 #                  -w, and then the fake prints BLOCK_LS_OUT.
 #   CAPTURE_OUT    reply of capture
-#   FAIL_CALL      case pattern, such as 'send *'. A call that matches it is
-#                  recorded and exits 1.
 #
 # Real rex looks for a block only in the session that REX_SESSION or REX_BLOCK
 # names. The fake takes that to be a session without the block, so a call with
 # -b or block close fails while either variable is set. A block ls with neither -s
 # nor -w takes its scope from REX_BLOCK, so the fake fails it when that is unset.
 echo "$*" >> "$CALLS"
-# shellcheck disable=SC2254 # FAIL_CALL is a pattern
-case "$*" in ${FAIL_CALL:-''}) exit 1 ;; esac
 if [ -n "${REX_SESSION:-}${REX_BLOCK:-}" ]; then
   case " $* " in
     *" -b "* | *" block close "*) echo "Error: block target not found" >&2; exit 3 ;;
