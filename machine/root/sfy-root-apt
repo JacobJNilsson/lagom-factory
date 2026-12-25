@@ -1,0 +1,122 @@
+#!/bin/sh
+# sfy-root-apt install|remove PACKAGE
+#
+# Installs or removes one apt package as root, through sudo. It takes only a
+# package on the allow list, and remove takes only a name that install recorded.
+# apt-get also removes the packages that depend on a removed one.
+#
+# The last line of output is "PACKAGE: <old state> -> <new state>", where a state
+# is "none", a version, or "broken <dpkg status> <version>".
+set -eu
+umask 022
+
+system_path=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+
+# /usr/bin/id comes first, so that root never runs a program from the caller's
+# PATH. The plain id lets a test stand in for root. SFY_ROOT_TEST_DIR moves both
+# folders for any other user.
+uid=$(/usr/bin/id -u)
+if [ "$uid" = 0 ] || [ "$(id -u)" = 0 ]; then
+  uid=0
+  PATH=$system_path
+  test_dir=
+else
+  test_dir=${SFY_ROOT_TEST_DIR:-}
+fi
+allow=$test_dir/etc/sfy-root/apt-allow
+record=$test_dir/var/lib/sfy-root/installed
+
+die() {
+  echo "$1" >&2
+  exit 1
+}
+
+# Refuses path $1 unless it is of type $2, as ls prints it, the helper's user
+# owns it and only that user can write it.
+require_owned() {
+  listing=$(ls -ldn "$1" 2>/dev/null) || die "$1 is missing"
+  read -r mode _ owner _ <<END
+$listing
+END
+  case $mode in
+  "$2"????-??-*) [ "$owner" = "$uid" ] && return ;;
+  esac
+  die "$1 is not safe: only its owner may write it"
+}
+
+# Runs a command with no environment but PATH and the variables that the
+# arguments set.
+clean() { env -i PATH="$PATH" "$@"; }
+
+# Prints the state of $package.
+state() {
+  found=0
+  # dpkg-query fills in the ${...} fields, not the shell.
+  # shellcheck disable=SC2016
+  answer=$(clean dpkg-query -W -f '${db:Status-Abbrev} ${Version}' "$package" 2>/dev/null) || found=$?
+  # dpkg-query exits 1 for a package that it does not know.
+  [ "$found" != 1 ] || { echo none && return; }
+  [ "$found" = 0 ] || die "dpkg-query failed for $package"
+  read -r status version <<END
+$answer
+END
+  case $status in
+  ii*) echo "$version" ;;
+  un* | rc*) echo none ;;
+  *) echo "broken $status $version" ;;
+  esac
+}
+
+# Replaces the record with one that holds $package ("add") or lacks it ("drop").
+write_record() {
+  next=$record.$$
+  {
+    [ ! -e "$record" ] || awk -v package="$package" '$0 != package' "$record"
+    [ "$1" = drop ] || echo "$package"
+  } >"$next"
+  mv "$next" "$record"
+}
+
+[ $# = 2 ] || die "usage: sfy-root-apt install|remove PACKAGE"
+verb=$1 package=$2
+case $verb in
+install | remove) ;;
+*) die "usage: sfy-root-apt install|remove PACKAGE" ;;
+esac
+case $package in
+'' | [!a-z0-9]* | *[!a-z0-9+.-]*) die "not a package name" ;;
+esac
+[ "${#package}" -le 63 ] || die "not a package name"
+
+require_owned "${allow%/*}" d
+require_owned "$allow" -
+grep -qxF -e "$package" "$allow" || die "$package is not in $allow"
+
+old=$(state)
+code=0
+if [ "$verb" = install ]; then
+  # A broken package is not installed, so install may repair it.
+  case $old in
+  none | broken*) ;;
+  *) die "$package is installed" ;;
+  esac
+  # The record comes first, so that a half-done install can be removed.
+  write_record add
+  set -- install -y --no-install-recommends
+else
+  grep -qxF -e "$package" "$record" 2>/dev/null || die "sfy-root-apt did not install $package"
+  set -- remove -y
+fi
+if [ "$verb" = install ] || [ "$old" != none ]; then
+  clean DEBIAN_FRONTEND=noninteractive apt-get "$@" -- "$package" || code=$?
+fi
+
+new=$(state)
+if [ "$verb" = remove ] && [ "$new" = none ]; then
+  write_record drop
+fi
+line="$package: $old -> $new"
+echo "$line"
+clean logger -t sfy-root-apt "$line"
+exit "$code"

@@ -153,6 +153,7 @@ Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 - `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml` with `--rex`.
 - `lib/layout.sh` lists each file that the installers link, with its source in the clone and its target in the home.
 - `bin/lfy` is the command that starts a lagom factory.
+- `machine/root/` holds [the root helper](#root-helper) and its sudoers line. No installer links or copies them.
 
 ## Defaults
 
@@ -481,6 +482,29 @@ A later install replaces only the lines between the two markers, in place. Your 
 `machine/install.sh --check` runs `rex config check` on `~/.config/rex/init.lua` and reports `Rex can resume Claude sessions on its own` unless the output lists the Claude rule as removed. For a Rex without resume rules, it prints a note and counts the row as ok. `--multiplexer tmux` skips the row.
 
 To undo it, delete the block from `~/.config/rex/init.lua` and remove `~/.config/rex/lagom.lua`. Later installs add the block again.
+
+## Root helper
+
+`machine/root/sfy-root-apt` installs or removes one apt package as root. It takes `install PACKAGE` or `remove PACKAGE`, and no other input.
+
+- `PACKAGE` must be a line of `/etc/sfy-root/apt-allow`. The helper refuses unless root owns the file and its folder and only root can write them.
+- `install` refuses a package that is installed. It adds the name to `/var/lib/sfy-root/installed`, then runs `apt-get install -y --no-install-recommends`.
+- `remove` takes only a name in `/var/lib/sfy-root/installed`. It runs `apt-get remove -y`, and it drops the name when the package is no longer installed. A failed install also leaves the name there, so `remove` can then remove a package that you installed later under that name.
+- The last line of output is `PACKAGE: <old state> -> <new state>`. The helper also writes that line to the system log with the tag `sfy-root-apt`.
+
+`apt-get` changes other packages too, whether the list names them or not. `install` adds dependencies and can remove packages that conflict. `remove` also removes every package that depends on the named one, including packages that you installed.
+
+To install the helper, run these commands once from the clone, on Linux with apt. `machine/root/sudoers` lets the user `ubuntu` run the helper through `sudo` without a password. If your user has another name, change it in that file first.
+
+```sh
+sudo install -o root -g root -m 0755 machine/root/sfy-root-apt /usr/local/sbin/sfy-root-apt
+sudo install -d -o root -g root -m 0755 /etc/sfy-root /var/lib/sfy-root
+printf '%s\n' gh jq tmux glow | sudo tee /etc/sfy-root/apt-allow
+sudo install -o root -g root -m 0440 machine/root/sudoers /etc/sudoers.d/sfy-root-apt
+sudo visudo -c
+```
+
+A `git pull` does not change the installed helper. Run the first command again after the helper changes.
 
 ## License
 
