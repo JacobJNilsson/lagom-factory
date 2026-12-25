@@ -134,7 +134,8 @@ if [ "$rc" = 1 ] && [ "$err" = "sfy-rex stop: $a holds other panes, so stop leav
 # --- The shared session tasks
 #
 # A task's pane is in tasks, in the window t<N>-<factory>, or t<N>-<factory>-<session>
-# for a session other than worker. A task without a window there falls back to
+# for a session other than worker. An agent with a round, other than a reviewer,
+# adds -<round>. A task without a window there falls back to
 # the window <factory>/<agent> of the last version, and then to its old window in
 # <prefix>agents. send, escape and alive reach the pane by its block id alone.
 id=block:00000000-0000-7000-8000-000000000001
@@ -199,13 +200,15 @@ run "enter in three unlabelled panes sends no key" "--autostart=false block ls -
 
 # panes reads tasks and the old agents session once each. The session's own
 # label and the other windows of the real reply in the fixture are not printed.
-WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"t530-acme"},{"window_id":"window:2","label":"acme-worker-t9"},{"window_id":"window:3","label":"acme/worker-t4"},{"window_id":"window:4","label":"t5-acme-review"}]}' \
+WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"t530-acme"},{"window_id":"window:2","label":"acme-worker-t9"},{"window_id":"window:3","label":"acme/worker-t4"},{"window_id":"window:4","label":"t5-acme-review"},{"window_id":"window:5","label":"t6-acme-planner-1"}]}' \
   run "panes reads tasks and the old session" "--autostart=false window ls -s tasks --json
---autostart=false window ls -s acme-agents --json" 0 panes worker-t530 worker-t9 worker-t1 acme-lead worker-t4 review-t5-1
+--autostart=false window ls -s acme-agents --json
+--autostart=false window ls -s sfy-agents --json" 0 panes worker-t530 worker-t9 worker-t1 acme-lead worker-t4 review-t5-1 planner-t6-0 planner-t6-1
 expect_out "panes prints the names with a window in any place" "worker-t530
 worker-t9
 worker-t4
-review-t5-1"
+review-t5-1
+planner-t6-1"
 ls_json=$(cat "$here/fixtures/trust/rex-window-ls.json")
 WINDOW_LS_OUT=$ls_json run "panes with the real reply" "--autostart=false window ls -s tasks --json
 --autostart=false window ls -s acme-agents --json" 0 \
@@ -287,6 +290,21 @@ run "start keeps acme/planner for a name without a task" "window ls -s tasks
 window new -s tasks acme/planner -c /work/d --keep-open --focus=false -- echo hi
 --autostart=false block ls -s tasks -w acme/planner --json
 block rename -s tasks $id acme/planner" 0 start acme-planner /work/d echo hi
+
+# Only a reviewer's rounds share a tab. Round 1 of another agent takes neither
+# the pane of round 0 nor a pane in the tab without a round.
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/t1-acme-planner-0"
+cp "$here/fixtures/rex/block-ls-one-unlabelled.json" "$tmp/panes/tasks/t1-acme-planner"
+round1="--autostart=false block ls -s tasks -w t1-acme-planner-1 --json"
+BLOCK_OUT=$missing BLOCK_RC=1 run "alive planner-t1-1 takes no other pane of the task" "$round1
+--autostart=false block ls -s tasks -w acme/planner-t1-1 --json
+--autostart=false block call -s sfy-agents -w acme-planner-t1-1 process" 1 alive acme-planner-t1-1
+BLOCK_OUT=$live run "start gives planner-t1-1 a tab of its own" "window ls -s tasks
+$round1
+--autostart=false block ls -s tasks -w acme/planner-t1-1 --json
+window new -s tasks t1-acme-planner-1 -c /work/d --keep-open --focus=false -- echo hi
+$round1
+block rename -s tasks $id t1-acme-planner-1" 0 start acme-planner-t1-1 /work/d echo hi
 
 # stop closes the window it found, and the windows of the later places. A
 # task with no window in tasks gets the old stop. The sfy process keeps its own
