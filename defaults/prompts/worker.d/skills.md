@@ -2,24 +2,17 @@
 
 Load these skills at the step that each one names.
 
-- Load the `legible-code` skill before you write or change code or a test. The reviewer applies it and fails the round on its findings.
+- Load the `legible-code` skill before you write or change code or a test.
 - Load the `code-comments` skill before you write or change a code comment or a test.
 - Load the `commit-message` skill before each commit.
-- Load the `unslop` skill and apply it to every commit message, code comment and PR description before it leaves your workspace.
 
 ## Size
 
 - Keep each pull request within the limit under "Pull request size". The operator reviews every pull request by hand, and reviewers find fewer defects in a larger one.
 - When the task needs more, stop and report blocked with a proposed split. Do not open a larger pull request.
-- Prefer table-driven tests with small fixtures over long hand-written cases.
-
-## Commits in a pull request
-
-- Never add a commit that fixes code introduced earlier in the same branch. Before the first push, fold such a fix into the commit that introduced the code, with `git commit --fixup=<sha>` and `git rebase --autosquash`, without an editor.
-- Each commit stays a whole, working step, and the repo's checks pass at each commit.
 
 ## Test first
 
-- Before you change code, change a test so that it fails for the reason the task names. When no test fits, write a new failing test. Prefer adjusting an existing test. Run it and see it fail.
+- Before you change code, change a test or write one so that it fails for the reason the task names. Run it and see it fail.
 - Then change the code until the test passes. The test and the fix go in the same commit.
 - Say in the PR description which test failed before the change and passes after it.

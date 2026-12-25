@@ -17,7 +17,7 @@ The plan model is `claude-opus-5-5`. This is the only place that names it. Chang
      - Each slice has one concern. A reviewer can say in one sentence what it changes.
      - Each slice aims at about 200 changed lines, tests included, and stays within the limit under "Pull request size". Prefer more small slices to fewer large ones.
      - Moves, renames, formatting and generated files go in their own slice, apart from any change in behavior.
-     - Each slice adds or changes the tests that show its behavior, so the reviewer reads the test to see what changed.
+     - Each slice names only the few tests that prove its behavior, not every case. The reviewer reads them to see what changed.
      - Each slice lists review notes: what the reviewer should check, how to see it work (a command or steps), and what the slice leaves unchanged on purpose.
 2. The reviewer of the plan task judges whether the plan is sketched enough. A failed review sends the task back to the planner, as it does for any task.
 3. When the plan task is approved, read `plan.md`. Then delete the repo clone in the plan task's workspace. Keep `plan-repos/`. If `plan.md` holds open questions that are the operator's to decide, ask the operator first and wait for the answer.
