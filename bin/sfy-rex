@@ -63,8 +63,9 @@
 # opens in leads, in the window <factory>. The sfy process (the agent sfy)
 # opens in sfy, in the window <factory>. Any other agent is a task and opens in
 # tasks, in the window that task_tab names: t<N>-<factory> for a worker, and
-# t<N>-<factory>-<session> for another session, such as review. Each subcommand
-# looks in that window first. Agents that started earlier stay in their old
+# t<N>-<factory>-<session> for another session, such as review. An agent with a
+# round, other than a reviewer, adds -<round>. Each subcommand looks in that
+# window first. Agents that started earlier stay in their old
 # place until they end: a task in its window <factory>/<agent> of tasks, and
 # then in its window in <prefix>agents, and a lead or the sfy process in its
 # own session NAME.
@@ -153,14 +154,17 @@ agents_session() {
 
 # task_tab AGENT FACTORY prints the window of a task in the session tasks.
 # AGENT is <session>-t<N> or <session>-t<N>-<round>. The tab is t<N>-FACTORY for
-# the session worker, and t<N>-FACTORY-<session> for any other, such as review.
-# A reviewer's rounds share one tab, because sfy ends a round before the next.
+# the session worker, and t<N>-FACTORY-<session> for any other, such as planner.
+# An AGENT with a round adds -<round> to the tab, because sfy may keep the
+# session of the last round open. A reviewer adds none: sfy ends a review round
+# before the next, so its rounds share one tab. --kind reviewer marks a
+# reviewer. With --prefix there is no kind, so the session name review does.
 # An AGENT without -t<N> prints FACTORY/AGENT.
 task_tab() {
-	base=$1
+	base=$1 round=
 	case ${base##*-} in
 	'' | *[!0-9]*) ;;
-	*) base=${base%-*} ;;
+	*) round=-${base##*-} base=${base%-*} ;;
 	esac
 	n=${base##*-}
 	task_session=${base%-*}
@@ -168,12 +172,15 @@ task_tab() {
 	t[0-9]*) case ${n#t} in *[!0-9]*) n= ;; esac ;;
 	*) n= ;;
 	esac
+	case $flags:$f_kind:$task_session in
+	names:reviewer:* | prefix::review) round= ;;
+	esac
 	if [ -z "$n" ] || [ -z "$task_session" ] || [ "$task_session" = "$base" ]; then
 		printf '%s/%s\n' "$2" "$1"
 	elif [ "$task_session" = worker ]; then
-		printf '%s-%s\n' "$n" "$2"
+		printf '%s-%s%s\n' "$n" "$2" "$round"
 	else
-		printf '%s-%s-%s\n' "$n" "$2" "$task_session"
+		printf '%s-%s-%s%s\n' "$n" "$2" "$task_session" "$round"
 	fi
 }
 
