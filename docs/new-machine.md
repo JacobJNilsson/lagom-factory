@@ -8,6 +8,8 @@ Both lists share the later steps: a git identity, a GitHub login, `sfy hooks ins
 
 The steps use `apt`, tested on Ubuntu 24.04 (arm64). On another distribution, install the same packages with your package manager.
 
+An Oracle VPS with Ubuntu 24.04 (arm64) can run this whole list with one command, `laptop/new-machine.sh` in [lagom-vps](https://github.com/JacobJNilsson/lagom-vps), which you run from your Mac. It also links the VPS to your sfy-web server and starts the first factory. Pass `--github` to include the GitHub login. [One command for a new machine](https://github.com/JacobJNilsson/lagom-vps/blob/main/docs/07-new-machine.md) says what you need first.
+
 1. Install the sandbox packages and git. Without bubblewrap and socat, Claude's sandbox cannot start and every worker exits at once. Install `gh` from [cli.github.com](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) if your repository has no package. `less` 581 or newer is optional, for clickable links in the notes pane.
 
    ```sh
