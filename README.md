@@ -176,6 +176,7 @@ Each default below works out of the box. The table says how to override it. Over
 | PR size limit | `defaults/prompts/shared/pr-size.md` | `.sfy/prompts/lead.d/pr-size.md`, `worker.d/pr-size.md` and `reviewer.d/pr-size.md` |
 | Which commands leave the sandbox | `defaults/prompts/lead.d/unsandboxed.md` | `.sfy/prompts/lead.d/unsandboxed.md` |
 | Size and smell in review | `defaults/prompts/reviewer.d/size.md` | `.sfy/prompts/reviewer.d/size.md` |
+| Scratch files of workers and reviewers | `defaults/prompts/shared/scratch-files.md` | `.sfy/prompts/worker.d/scratch-files.md` and `reviewer.d/scratch-files.md` |
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
 | Merge-risk rating rules | `defaults/prompts/shared/merge-risk-rating.md` | `.sfy/prompts/worker.d/merge-risk-rating.md` and `reviewer.d/merge-risk-rating.md` |
 | glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
