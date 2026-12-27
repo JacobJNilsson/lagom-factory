@@ -11,6 +11,11 @@ The plan model is `claude-opus-5-5`. This is the only place that names it. Chang
    - When you cannot tell whether the repo is public, treat it as private.
    - The result is `plan.md`.
    - The Goal says the plan is concrete enough for a worker to implement without design decisions. It lists what `plan.md` holds: what to change or add, the job of each change, how to check it, the order of commits, the risks, and the open questions. In a code repo, the changes are files and functions. In a docs repo, they are pages and sections.
+   - The Goal says that `plan.md` has a section "Existing solutions", written before the design:
+     - It names the 1 to 4 closest projects, libraries, or parts of the same repo that solve the problem already. For each, it says what it does, which needs it meets and does not meet, its license and cost, its last release, and a link. It says why the plan uses it, takes over an idea from it, or builds its own.
+     - The planner looks in the repo and its dependencies first, then on the web.
+     - For a change that only fits the repo itself, such as a fix of its own code, one sentence that says so is enough.
+     - When an existing solution could replace most of the planned work, the planner lists it under the open questions, so that the operator can choose.
    - The Goal names the `code-shape` skill and the repo's `AGENTS.md`, when the repo has them.
    - The Goal says the plan splits the work into slices, as "Vertical slices" describes. The planner has that section in its prompt.
    - The Goal says the plan is shaped for review, because review is the factory's bottleneck:
@@ -19,7 +24,7 @@ The plan model is `claude-opus-5-5`. This is the only place that names it. Chang
      - Moves, renames, formatting and generated files go in their own slice, apart from any change in behavior.
      - Each slice names only the few tests that prove its behavior, not every case. The reviewer reads them to see what changed.
      - Each slice lists review notes: what the reviewer should check, how to see it work (a command or steps), and what the slice leaves unchanged on purpose.
-2. The reviewer of the plan task judges whether the plan is sketched enough. A failed review sends the task back to the planner, as it does for any task.
+2. The reviewer of the plan task judges whether the plan is sketched enough. The reviewer also checks that the section "Existing solutions" exists and that its facts hold at their links. A failed review sends the task back to the planner, as it does for any task.
 3. When the plan task is approved, read `plan.md`. Then delete the repo clone in the plan task's workspace. Keep `plan-repos/`. If `plan.md` holds open questions that are the operator's to decide, ask the operator first and wait for the answer.
 4. Create one implementation task per slice.
    - Give it the `## Repo` and `## Type` sections and no `## Model` section, so it runs on the default model.
