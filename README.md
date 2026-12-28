@@ -225,7 +225,7 @@ The GitHub rules sit in `defaults/prompts/worker.d/github.md` and `defaults/prom
 
 Each commit of a branch holds one logical change in its final form. Three prompt files apply the rule.
 
-- `defaults/prompts/worker.d/commit-shape.md`: the worker folds a review or CI fix into the commit it fixes, with `git commit --fixup=<sha>` and `GIT_SEQUENCE_EDITOR=true git rebase --autosquash -i <base>`. Before it reports done, it checks `git log --oneline <base>..HEAD`. A repo's own rule wins, such as `fixup!` commits in a comment task after a human review starts.
+- `defaults/prompts/worker.d/commit-shape.md`: the worker folds a review or CI fix into the commit it fixes, with `git commit --fixup=<sha>` and `git rebase --autosquash -i <base>`. Before it reports done, it checks `git log --oneline <base>..HEAD`. A repo's own rule wins, such as `fixup!` commits in a comment task after a human review starts.
 - `defaults/prompts/reviewer.d/code-standards.md`: the reviewer reads `git log <base>..HEAD`. It fails the round when a commit changes lines an earlier commit of the branch added, or when a message describes a review round. It names the commits to fold.
 - `defaults/prompts/lead.d/commit-shape.md`: when the lead sends a CI failure or a flaw back with `sfy task feedback`, it names the commit that the fix belongs in and asks the worker to fold it there.
 
