@@ -13,7 +13,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.23.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
-- The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). `machine/install.sh` clones and links them for you.
+- The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). The repo is private. `machine/install.sh --clone-skills` clones and links them when your GitHub login can read it. [Run it](#run-it) says what to do without access.
 
 The install steps below cover all of these. [docs/new-machine.md](docs/new-machine.md) lists each command in full.
 
@@ -180,7 +180,7 @@ Each default below works out of the box. The table says how to override it. Over
 | Writing rules | `defaults/prompts/shared/writing.md` | `.sfy/prompts/worker.d/writing.md` and `reviewer.d/writing.md` |
 | Merge-risk rating rules | `defaults/prompts/shared/merge-risk-rating.md` | `.sfy/prompts/worker.d/merge-risk-rating.md` and `reviewer.d/merge-risk-rating.md` |
 | glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
-| Skills from agent-workflow | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
+| Skills from agent-workflow (private repo) | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
 
 The writing rules need the `technical-writing` and `unslop` skills from agent-workflow.
 
@@ -390,7 +390,7 @@ machine/install.sh
 
 Then run the root `./install.sh`, or `./install.sh --rex` with Rex, and restart sfy.
 
-Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. It also reports the links that the root `./install.sh` makes: the commands in `~/.local/bin`, and with Rex the templates in `~/.sfy/config.d`. So run `./install.sh --rex` before `--check` on a new machine. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` does nothing and stays so old commands run. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. `--slice` adds the slice and the Rex drop-in, and with `--check` it adds their rows. `--no-slice` does nothing and stays so old commands run. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
+Flags: `--check` installs nothing, prints each missing item with its fix, and exits 1 when anything is missing. It also reports the links that the root `./install.sh` makes: the commands in `~/.local/bin`, and with Rex the templates in `~/.sfy/config.d`. So run `./install.sh --rex` before `--check` on a new machine. `--multiplexer rex|tmux` picks which terminal tool `--check` looks for, and it defaults to `rex`. `--no-tools` does nothing and stays so old commands run. `--no-skills` skips the skill links. `--skills-repo DIR` names the agent-workflow checkout. The `SKILLS_REPO` env var does the same, and the default is `~/.local/share/agent-workflow`. When the checkout is missing, the script prints `git clone https://github.com/JacobJNilsson/agent-workflow.git DIR` and skips the skills. `--clone-skills` makes it run that clone instead. The repo is private. A machine whose GitHub login cannot read it gets no skills: the script says so and goes on. On such a machine, pass `--skills-repo DIR` for a checkout elsewhere, or `--no-skills`. `--slice` adds the slice and the Rex drop-in, and with `--check` it adds their rows. `--no-slice` does nothing and stays so old commands run. A folder argument installs into that home instead of `$HOME`, for example `machine/install.sh --no-tools /tmp/test-home`.
 
 Running it twice is safe. A skill link that already points at the right folder changes nothing. A different file at a skill path moves to `<path>.bak`.
 

@@ -71,7 +71,7 @@ An Oracle VPS with Ubuntu 24.04 (arm64) can run this whole list with one command
     sfy hooks install
     ```
 
-11. Link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
+11. Link the skills, including `git-why`. `--clone-skills` clones [agent-workflow](https://github.com/JacobJNilsson/agent-workflow) when it is missing. That repo is private. If your GitHub login cannot read it, the script links no skills and goes on. Then pass `--skills-repo DIR` for a checkout elsewhere, or `--no-skills`. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
 
     ```sh
     machine/install.sh --clone-skills

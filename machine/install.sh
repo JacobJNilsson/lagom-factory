@@ -14,8 +14,10 @@
 #                      var SKILLS_REPO sets it too. The default is
 #                      <home>/.local/share/agent-workflow
 #   --clone-skills     clone agent-workflow into the skills folder when it is
-#                      missing. Without it, the script prints the clone
-#                      command and skips the skills
+#                      missing. The repo is private: when git cannot clone
+#                      it, the script links no skills and goes on. Without
+#                      this flag, the script prints the clone command and
+#                      skips the skills
 #   --slice            run agents in sfy-agents.slice and add the CPU weight
 #                      drop-in for rex.service. --check lists their rows only
 #                      with this flag
@@ -134,7 +136,13 @@ install_skills() {
 				exit 1
 			}
 			mkdir -p "$(dirname "$skills_repo")"
-			git clone "$skills_url" "$skills_repo"
+			if ! GIT_TERMINAL_PROMPT=0 git clone "$skills_url" "$skills_repo"; then
+				echo "skipped: git could not clone $skills_url, so no skills are linked"
+				echo "  after a GitHub login that can read the repo, run this script again with --clone-skills"
+				echo "  or pass --skills-repo DIR for a checkout elsewhere"
+				echo "  or pass --no-skills"
+				return 0
+			fi
 		else
 			echo "skipped: no agent-workflow checkout at $skills_repo, so no skills are linked"
 			echo "  clone it: git clone $skills_url $skills_repo"
