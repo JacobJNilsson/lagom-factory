@@ -71,4 +71,26 @@ mkdir -p "$h3"
 PATH="$tmp/fakebin:$PATH" install --clone-skills "$h3" > /dev/null
 [ -L "$h3/.claude/skills/beta" ] && ok "--clone-skills clones and links" || bad "--clone-skills failed"
 
+# A clone that fails links nothing, names the ways on and runs the later
+# steps. --slice gives a later step that prints a line for a temporary home.
+printf '#!/bin/sh\necho "${GIT_TERMINAL_PROMPT-unset}" >"%s"\necho "fatal: fake clone error" >&2\nexit 128\n' \
+	"$tmp/prompt" > "$tmp/fakebin/git"
+h4=$tmp/h4
+mkdir -p "$h4"
+out=$(env -u SKILLS_REPO -u GIT_TERMINAL_PROMPT PATH="$tmp/fakebin:$PATH" \
+	sh "$repo/machine/install.sh" --clone-skills --slice "$h4" 2>&1) || bad "failed clone ended the script: $out"
+for want in "fatal: fake clone error" \
+	"skipped: git could not clone https://github.com/JacobJNilsson/agent-workflow.git" \
+	"run this script again with --clone-skills" \
+	"--skills-repo DIR" \
+	"--no-skills" \
+	"skipped: agents run in no slice"; do
+	case $out in
+	*"$want"*) ok "failed clone prints '$want'" ;;
+	*) bad "failed clone lacks '$want' in: $out" ;;
+	esac
+done
+[ ! -e "$h4/.claude/skills" ] && ok "failed clone links nothing" || bad "failed clone linked"
+[ "$(cat "$tmp/prompt")" = 0 ] && ok "clone asks for no user name" || bad "GIT_TERMINAL_PROMPT is not 0"
+
 exit $fail
