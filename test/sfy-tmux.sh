@@ -64,6 +64,7 @@ check "capture with an empty prefix names the bare session" 0 "screen of worker-
 check "capture of a missing session fails" 1 "" "tmux capture-pane -p -J -t =lfy-app-worker-t9:" capture --prefix lfy-app- worker-t9
 check "enter presses Enter in the session" 0 "" "tmux send-keys -t =lfy-app-worker-t1: Enter" enter --prefix lfy-app- worker-t1
 check "enter in a missing session fails" 1 "" "tmux send-keys -t =lfy-app-worker-t9: Enter" enter --prefix lfy-app- worker-t9
+check "keys presses keys in the session" 0 "" "tmux send-keys -t =lfy-app-worker-t1: Down" keys --prefix lfy-app- worker-t1 down
 check "panes prints the names that have a session" 0 "worker-t1" "tmux list-sessions -F #{session_name}" panes --prefix lfy-app- worker-t1 worker-t3
 check "panes with an empty prefix" 0 "worker-t2" "tmux list-sessions -F #{session_name}" panes --prefix "" worker-t1 worker-t2
 NO_SERVER=1

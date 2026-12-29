@@ -6,6 +6,7 @@
 # rex. sync and add run against a scratch config file in a temporary folder,
 # never the real one.
 set -eu
+unset SFY_AGENT # accept refuses an agent, and an agent may run this test.
 here=$(cd "$(dirname "$0")" && pwd)
 screens=$here/fixtures/trust
 tmp=$(mktemp -d)
@@ -43,9 +44,13 @@ panes)
   ;;
 capture) cat "$SCREENS/$1" 2>/dev/null || exit 1 ;;
 enter) ;;
+keys) [ ! -f "$SCREENS/$1.next" ] || cp "$SCREENS/$1.next" "$SCREENS/$1" ;;
 esac
 STUB
 cp "$tmp/app/bin/sfy-rex" "$tmp/app/bin/sfy-tmux"
+# keys puts the pane NAME.next in place at once, so no pause needs to take time.
+printf '#!/bin/sh\n' >"$tmp/bin/sleep"
+chmod +x "$tmp/bin/sleep"
 # sfy config --json prints $tmp/sfy-config, which stays empty unless a test
 # fills it. It exits 1 when SFY_CONFIG_FAIL is set.
 cat >"$tmp/bin/sfy" <<'STUB'
@@ -205,8 +210,60 @@ run "accept refused with the cursor on No" 1 "$(cap worker-t1)" accept worker-t1
 cp "$screens/dialog-repo-no.txt" "$tmp/screen/worker-t1"
 run "pending lists the repository dialog with the cursor on No" 0 "$(all_caps)" pending
 expect_out "pending prints the joined folder" "worker-t1	/home/user/src/example-repo-7fc0d8af"
-run "accept sends no key with the repository dialog on No" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/example-repo-7fc0d8af
-if [ "$(cat "$tmp/err")" = "lagom-trust: the cursor of worker-t1 stands on no" ]; then ok "the refusal says that the cursor stands on no"; else bad "cursor error: $(cat "$tmp/err")"; fi
+down() { echo "sfy-$mx keys --prefix $pfx $1 down"; }
+repo=/home/user/src/example-repo-7fc0d8af
+sed -e 's/❯ No, exit/  No, exit/' -e 's/  Yes, I trust/❯ Yes, I trust/' \
+  "$screens/dialog-repo-no.txt" >"$tmp/moved.txt"
+sed "s|/home/user/src/example-repo|$repo|" "$screens/dialog.txt" >"$tmp/other-wording.txt"
+
+run "accept refused before the key when the folder differs" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/other-repo
+cp "$tmp/moved.txt" "$tmp/screen/worker-t1.next"
+run "accept moves the cursor to yes, then sends one enter" 0 "$(cap worker-t1)
+$(down worker-t1)
+$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 "$repo"
+expect_out "accept says that it accepted" "accepted: worker-t1 $repo"
+cp "$screens/dialog-repo-no.txt" "$tmp/screen/worker-t1"
+mx=tmux
+run "tmux accept moves the cursor to yes" 0 "$(cap worker-t1)
+$(down worker-t1)
+$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 "$repo" --multiplexer tmux
+mx=rex
+
+five_looks="$(cap worker-t1)
+$(down worker-t1)
+$(cap worker-t1)
+$(cap worker-t1)
+$(cap worker-t1)
+$(cap worker-t1)
+$(cap worker-t1)"
+no_enter() { # DESCRIPTION SCREEN-AFTER-DOWN
+  cp "$screens/dialog-repo-no.txt" "$tmp/screen/worker-t1"
+  cp "$2" "$tmp/screen/worker-t1.next"
+  run "no enter when $1" 1 "$five_looks" accept worker-t1 "$repo"
+  if [ "$(cat "$tmp/err")" = "lagom-trust: the cursor of worker-t1 did not move to yes" ]; then ok "the refusal says so when $1"; else bad "stderr when $1: $(cat "$tmp/err")"; fi
+}
+no_enter "the cursor does not move" "$screens/dialog-repo-no.txt"
+no_enter "the dialog goes away" "$screens/prompt.txt"
+no_enter "the folder differs after down" "$screens/dialog-repo-yes.txt"
+no_enter "another dialog shows after down" "$tmp/other-wording.txt"
+
+# A fake date adds two seconds at each call, as a slow multiplexer would.
+printf '#!/bin/sh\necho x >>"$0.log"\necho $(($(wc -l <"$0.log") * 2))\n' >"$tmp/bin/date"
+chmod +x "$tmp/bin/date"
+cp "$screens/dialog-repo-no.txt" "$tmp/screen/worker-t1"
+rm "$tmp/screen/worker-t1.next"
+run "accept stops looking when its time is up" 1 "$(cap worker-t1)
+$(down worker-t1)
+$(cap worker-t1)
+$(cap worker-t1)" accept worker-t1 "$repo"
+rm "$tmp/bin/date"
+
+export SFY_AGENT=worker-t9
+run "accept refuses an agent before any call" 1 "" accept worker-t1 "$repo"
+if [ "$(cat "$tmp/err")" = "lagom-trust: a person accepts trust, not an agent" ]; then ok "the refusal names who accepts"; else bad "agent error: $(cat "$tmp/err")"; fi
+unset SFY_AGENT
 cp "$screens/dialog-repo-yes.txt" "$tmp/screen/worker-t1"
 run "accept sends one enter with the repository dialog on yes" 0 "$(cap worker-t1)
 $(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
@@ -307,6 +364,9 @@ run "accept sends one send-key to the block of the real sfy-rex" 0 "$look
 --autostart=false capture -s tasks -b $block --unwrap --trim
 $look
 --autostart=false send-key -b $block enter" accept worker-t1 /home/user/src/example-repo
+script=$tmp/joined/sfy-rex
+run "the real sfy-rex sends a key with --prefix" 0 "$look
+--autostart=false send-key -b $block down" keys --prefix "" worker-t1 down
 script=$tmp/app/bin/lagom-trust
 
 # --- sync and add

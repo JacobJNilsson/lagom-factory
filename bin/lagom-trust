@@ -12,7 +12,8 @@
 #
 # pending lists each worker or reviewer whose pane shows the trust dialog.
 # accept captures the pane of AGENT again and sends Enter only while the dialog
-# for FOLDER shows, with the cursor on the yes option. It sends no arrow key.
+# for FOLDER shows, with the cursor on the yes option. On "No, exit" it first
+# sends one down key. It refuses to run for an agent.
 # sync and add mark folders as trusted in Claude Code's config file.
 # detect reads a captured screen and prints the folder in its trust dialog.
 
@@ -56,7 +57,8 @@ usage() {
 # Each shows the folder between the question and the options. Box characters
 # around it are removed.
 #
-# It returns 0 with the cursor on yes. accept sends Enter only then. It returns 3
+# It returns 0 with the cursor on yes, or 4 for yes in a "Trust this repository?"
+# dialog. accept sends Enter only then. It returns 3
 # for a "Trust this repository?" dialog with the cursor on "No, exit", where
 # Enter would end the agent. It returns 1 without a dialog. The other two
 # wordings with the cursor off yes count as no dialog.
@@ -80,7 +82,7 @@ detect() {
 			if (repo && line[i] ~ /❯[[:space:]]*No, exit/) no = 1
 			if (repo && line[i] ~ /Yes, I trust this repository/) {
 				yes = (line[i] ~ /❯[[:space:]]*Yes/)
-				if (yes || no) { opt = i; head = repo; wrap = 1; rc = yes ? 0 : 3; break }
+				if (yes || no) { opt = i; head = repo; wrap = 1; rc = yes ? 4 : 3; break }
 			}
 		}
 		if (!opt) exit 1
@@ -148,7 +150,7 @@ agents() {
 	return 0
 }
 
-# pane CMD NAME... runs CMD (capture, enter or panes) of the adapter of the
+# pane CMD NAME... runs CMD (capture, keys, enter or panes) of the adapter of the
 # multiplexer, bin/sfy-rex or bin/sfy-tmux, which know where each agent's pane
 # lives. The adapter gets the prefix as --prefix. Without the prefix, which only
 # sfy config reports, pane fails without a call.
@@ -201,7 +203,7 @@ pending() {
 		esac
 		# A pane that closed after the listing has no dialog, so it is skipped.
 		screen=$(pane capture "$a" 2>/dev/null) || continue
-		folder=$(printf '%s\n' "$screen" | detect) || [ $? -eq 3 ] || continue
+		folder=$(printf '%s\n' "$screen" | detect) || [ $? -ge 3 ] || continue
 		if [ -n "$json" ]; then
 			[ -n "$first" ] || printf ','
 			printf '{"agent":%s,"folder":%s}' "$(json_string "$a")" "$(json_string "$folder")"
@@ -214,7 +216,30 @@ pending() {
 	exit 0
 }
 
+# look captures the pane of $agent and sets $folder and $dialog, detect's status.
+look() {
+	screen=$(pane capture "$agent") || return 1
+	dialog=0
+	folder=$(printf '%s\n' "$screen" | detect) || dialog=$?
+}
+
+# move_to_yes presses down once and returns when the pane shows the dialog for
+# $want on yes. It looks up to 5 times and stops looking at $deadline.
+move_to_yes() {
+	pane keys "$agent" down || die $EX_PANE "cannot send the key to $agent"
+	looks=0
+	while [ $looks -lt 5 ]; do
+		sleep 0.2
+		look && [ "$dialog" -eq 4 ] && [ "$folder" = "$want" ] && return
+		looks=$((looks + 1))
+		[ "$(date +%s)" -lt "$deadline" ] || break
+	done
+	die $EX_REFUSED "the cursor of $agent did not move to yes"
+}
+
 accept() {
+	# sfy sets SFY_AGENT in every session of an agent.
+	[ -z "${SFY_AGENT+set}" ] || die $EX_REFUSED "a person accepts trust, not an agent"
 	[ $# -ge 2 ] || usage
 	agent=$1 want=$2
 	shift 2
@@ -231,16 +256,14 @@ accept() {
 		shift
 	done
 	need_home
+	# A caller may stop this call after 10 seconds, so move_to_yes ends early.
+	deadline=$(($(date +%s) + 3))
 	multiplexer "$muxflag"
 	agents | grep -Fqx -- "$agent" || die $EX_UNKNOWN "no worker or reviewer $agent in $SFY_HOME"
-	screen=$(pane capture "$agent") || die $EX_PANE "cannot capture the pane of $agent"
-	cursor=yes
-	folder=$(printf '%s\n' "$screen" | detect) || {
-		[ $? -eq 3 ] || die $EX_REFUSED "$agent shows no trust dialog"
-		cursor=no
-	}
+	look || die $EX_PANE "cannot capture the pane of $agent"
+	[ "$dialog" -ne 1 ] || die $EX_REFUSED "$agent shows no trust dialog"
 	[ "$folder" = "$want" ] || die $EX_REFUSED "$agent asks about $folder, not $want"
-	[ $cursor = yes ] || die $EX_REFUSED "the cursor of $agent stands on no"
+	[ "$dialog" -ne 3 ] || move_to_yes
 	pane enter "$agent" || die $EX_PANE "cannot send the key to $agent"
 	echo "accepted: $agent $folder"
 }
@@ -543,7 +566,7 @@ add) add "$@" ;;
 detect)
 	[ $# -eq 0 ] || usage
 	# The command succeeds for each dialog that it prints.
-	detect || [ $? -eq 3 ]
+	detect || [ $? -ge 3 ]
 	;;
 *) usage ;;
 esac

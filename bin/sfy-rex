@@ -10,6 +10,7 @@
 #   sfy-rex stop NAME
 #   sfy-rex capture --prefix P NAME
 #   sfy-rex capture [--lines N] --factory F --agent A --kind K NAME
+#   sfy-rex keys --prefix P NAME KEY...
 #   sfy-rex keys --factory F --agent A --kind K NAME KEY...
 #   sfy-rex type --factory F --agent A --kind K NAME TEXT
 #   sfy-rex paste --factory F --agent A --kind K NAME TEXT
@@ -22,10 +23,10 @@
 # Each subcommand except whoami and which takes the flags --factory F --agent A
 # --kind K before its other arguments. sfy passes them from its template values.
 # K is lead, worker, reviewer or process. capture, enter and panes take
-# --prefix P instead, and then each NAME is a task. capture takes either form.
+# --prefix P instead, and then each NAME is a task. capture and keys take either.
 # Without the flags, the script prints the usage and exits with 64.
 #
-# capture, enter and panes serve lagom-trust, so that only this script knows
+# capture, keys, enter and panes serve lagom-trust, so that only this script knows
 # where a pane lives. capture prints NAME's screen. enter presses Enter in
 # NAME's pane. Both exit 1 when NAME has no pane and 2 when the script cannot
 # tell which pane is NAME's. panes prints each task NAME that has a window, in
@@ -663,7 +664,7 @@ own_block=${REX_BLOCK:-} own_session=${REX_SESSION:-}
 unset REX_BLOCK REX_SESSION
 case $cmd in
 whoami | which) ;;
-capture) [ "$flags" != none ] || usage ;;
+capture | keys) [ "$flags" != none ] || usage ;;
 enter | panes) [ "$flags" = prefix ] || usage ;;
 *) [ "$flags" = names ] || usage ;;
 esac
