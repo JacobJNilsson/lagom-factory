@@ -69,13 +69,16 @@ These checks do not cover a process that changes the links while `lagom-trust` r
 
 ## Why an edit of the config file is safe enough
 
-Claude Code itself writes `.claude.json` often, so a running session can write the file at the same time as `lagom-trust`. `lagom-trust` keeps the risk small in three ways:
+Claude Code itself writes `.claude.json` often, so a running session can write the file at the same time as `lagom-trust`. Claude Code and sfy take a lock on the file, a folder named `<config>.lock` that `mkdir` creates. `lagom-trust` protects the file in four ways:
 
-1. It writes a temporary file next to the config and renames it over the config. A reader sees the old file or the new one, never a partial file.
-2. It compares a checksum of the config before and after jq builds the new file. When the config changed in between, it starts again, up to five times.
-3. It changes only `projects.<folder>.hasTrustDialogAccepted` and keeps every other key.
+1. `sync` and `add` take the same lock before they read the config to change it, and release it when they exit. While another process holds the lock, they try again for 20 seconds. Then they exit 1 with `another process holds the lock on <config>; try again`. They never remove a lock that they did not make, however old.
+2. They write a temporary file next to the config and rename it over the config. A reader sees the old file or the new one, never a partial file.
+3. They compare a checksum of the config before and after jq builds the new file. When the config changed in between, they start again, up to five times.
+4. They change only `projects.<folder>.hasTrustDialogAccepted` and keep every other key.
 
-A gap remains between the checksum check and the rename. If Claude Code writes the config in that gap, one of the two writes is lost. A lost trust mark brings back the dialog, which is the state before `lagom-trust` ran. A lost Claude Code write loses one update, such as a startup count. The gap lasts one `cksum` call and one `mv` call. When nothing marks a new folder, `sync` and `add` do not write the file at all.
+A program that ignores the lock can still write the config between the checksum check and the rename. One of the two writes is then lost. A lost trust mark brings back the dialog. A lost write of the other program loses one update, such as a startup count. When nothing marks a new folder, `sync` and `add` take no lock and do not write the file.
+
+`kill -9` stops `lagom-trust` before it can release the lock. Then remove the folder `<config>.lock` by hand, when no program uses the config.
 
 Trust is a security choice. A trusted folder can run hooks, MCP servers and settings from its `.claude` folder without a question. sfy trusts the repo of each task, so give a factory only repos whose content you trust. The same holds for `sync` and `add`.
 
