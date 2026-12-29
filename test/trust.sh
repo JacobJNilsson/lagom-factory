@@ -384,6 +384,54 @@ sync_run "add refuses a broken config" 1 add "$new" --config "$tmp/broken.json"
 if [ "$(cat "$tmp/broken.json")" = "{ not json" ]; then ok "add leaves a broken config as it was"; else bad "add changed the broken config"; fi
 sync_run "add refuses a missing folder" 1 add "$tmp/nothing" --config "$cfg"
 
+# --- the config lock
+
+# no_lock DESCRIPTION CONFIG: check that no lock is left next to CONFIG.
+no_lock() {
+  if [ -e "$2.lock" ]; then bad "$1 left a lock"; else ok "$1 leaves no lock"; fi
+}
+no_lock "add" "$missing"
+no_lock "add with invalid JSON" "$tmp/broken.json"
+
+lockcfg=$tmp/lock-config.json
+printf '{}\n' >"$lockcfg"
+# The fake sleep stands for the holder of the lock: it releases the lock while
+# add waits for it.
+mkdir "$tmp/release" "$lockcfg.lock"
+cat >"$tmp/release/sleep" <<STUB
+#!/bin/sh
+rmdir "$lockcfg.lock"
+STUB
+chmod +x "$tmp/release/sleep"
+old_path=$PATH
+PATH=$tmp/release:$PATH
+sync_run "add waits for a lock" 0 add "$new" --config "$lockcfg"
+PATH=$old_path
+expect_out "add marks after the lock goes away" "trusted: $new"
+no_lock "add after a wait" "$lockcfg"
+
+printf '{}\n' >"$lockcfg"
+mkdir -p "$lockcfg.lock"
+LAGOM_TRUST_LOCK_WAIT=0
+export LAGOM_TRUST_LOCK_WAIT
+sync_run "add gives up on a held lock" 1 add "$new" --config "$lockcfg"
+unset LAGOM_TRUST_LOCK_WAIT
+if grep -qF "another process holds the lock on $lockcfg; try again" "$tmp/err"; then ok "add says who holds the lock"; else bad "stderr: $(cat "$tmp/err")"; fi
+if [ "$(cat "$lockcfg")" = "{}" ] && [ -d "$lockcfg.lock" ]; then ok "add leaves the config and the other lock"; else bad "add changed the config or removed the lock"; fi
+rmdir "$lockcfg.lock" 2>/dev/null || true
+
+# The fake mv signals the script while the script holds the lock.
+mkdir "$tmp/signal"
+cat >"$tmp/signal/mv" <<'STUB'
+#!/bin/sh
+kill -TERM "$PPID"
+STUB
+chmod +x "$tmp/signal/mv"
+PATH=$tmp/signal:$PATH
+sync_run "add stops on a signal" 143 add "$new" --config "$lockcfg"
+PATH=$old_path
+no_lock "add after a signal" "$lockcfg"
+
 # --- git links
 #
 # sync and add trust a repo only through git links that agree. A worktree's

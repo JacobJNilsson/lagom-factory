@@ -381,19 +381,54 @@ factory_folders() {
 	fi
 }
 
+# lock takes the lock that Claude Code and sfy take on $cfg, the folder
+# $cfg.lock, and releases it when the script exits. While another process holds
+# it, lock tries again for $LAGOM_TRUST_LOCK_WAIT whole seconds, 20 by default.
+# It never removes a lock that it did not make, however old.
+lock() {
+	dir=$(dirname "$cfg")
+	[ -w "$dir" ] || die $EX_REFUSED "cannot create a file next to $cfg"
+	locked='' sig=''
+	trap '[ -z "$locked" ] || rmdir "$cfg.lock"' EXIT
+	# A signal only sets $sig until $locked records the lock, so no exit can
+	# come between mkdir and that record.
+	trap 'sig=129' HUP
+	trap 'sig=130' INT
+	trap 'sig=143' TERM
+	deadline=$(($(date +%s) + ${LAGOM_TRUST_LOCK_WAIT:-20}))
+	until mkdir -m 700 "$cfg.lock" 2>/dev/null; do
+		[ -z "$sig" ] || exit "$sig"
+		[ "$(date +%s)" -le "$deadline" ] ||
+			die $EX_REFUSED "another process holds the lock on $cfg; try again"
+		sleep 0.1
+	done
+	locked=1
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	[ -z "$sig" ] || exit "$sig"
+}
+
 # mark FOLDER... sets projects[FOLDER].hasTrustDialogAccepted to true in $cfg
-# and keeps every other key. It writes a temporary file next to $cfg and
-# renames it over $cfg, so a reader sees the old file or the new one. When $cfg
-# changed while jq ran, it starts again, up to 5 times.
+# and keeps every other key. It writes under the lock on $cfg. When every
+# FOLDER is trusted already, it writes nothing and takes no lock. It writes a
+# temporary file next to $cfg and renames it over $cfg, so a reader sees the old
+# file or the new one. A program that ignores the lock can still write $cfg.
+# When $cfg changed while jq ran, mark starts again, up to 5 times.
 mark() {
 	command -v jq >/dev/null 2>&1 || die $EX_REFUSED "jq not found; install it"
 	[ ! -L "$cfg" ] || die $EX_REFUSED "$cfg is a symlink; pass the real file with --config"
-	if [ ! -e "$cfg" ]; then
-		mkdir -p "$(dirname "$cfg")" || die $EX_REFUSED "cannot create $(dirname "$cfg")"
-		printf '{}\n' >"$cfg" || die $EX_REFUSED "cannot create $cfg"
-	fi
 	prog='reduce $ARGS.positional[] as $p (.; .projects[$p].hasTrustDialogAccepted = true)'
 	check='. as $c | all($ARGS.positional[]; $c.projects[.].hasTrustDialogAccepted == true)'
+	if [ -f "$cfg" ] && jq -e "$check" --args "$@" <"$cfg" >/dev/null 2>&1; then
+		for f in "$@"; do echo "ok: $f is trusted"; done
+		return 0
+	fi
+	mkdir -p "$(dirname "$cfg")" || die $EX_REFUSED "cannot create $(dirname "$cfg")"
+	lock
+	if [ ! -e "$cfg" ]; then
+		printf '{}\n' >"$cfg" || die $EX_REFUSED "cannot create $cfg"
+	fi
 	tries=0
 	# jq reads the file on stdin, because every argument after --args is a
 	# positional string.
