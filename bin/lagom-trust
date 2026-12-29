@@ -12,7 +12,7 @@
 #
 # pending lists each worker or reviewer whose pane shows the trust dialog.
 # accept captures the pane of AGENT again and sends Enter only while the dialog
-# for FOLDER shows, with the cursor on the yes option.
+# for FOLDER shows, with the cursor on the yes option. It sends no arrow key.
 # sync and add mark folders as trusted in Claude Code's config file.
 # detect reads a captured screen and prints the folder in its trust dialog.
 
@@ -47,13 +47,19 @@ usage() {
 	exit $EX_USAGE
 }
 
-# detect reads a screen on stdin. When the last 40 lines hold a trust dialog
-# with the cursor on option 1, it prints the folder and succeeds. A dialog that
-# scrolled out of those lines, or one with the cursor on another option, does
-# not count. The dialog has two known wordings: an older one that asks "Do you
-# trust the files in this folder?" and a newer one that starts "Accessing
-# workspace:". Both print the folder on its own line between the question and
-# the options. Box characters around the line are removed.
+# detect reads a screen on stdin. When the last 40 lines hold a trust dialog, it
+# prints the folder. A dialog that scrolled out of those lines does not count.
+# The dialog has three known wordings:
+# - "Do you trust the files in this folder?"
+# - "Accessing workspace:"
+# - "Trust this repository?"
+# Each shows the folder between the question and the options. Box characters
+# around it are removed.
+#
+# It returns 0 with the cursor on yes. accept sends Enter only then. It returns 3
+# for a "Trust this repository?" dialog with the cursor on "No, exit", where
+# Enter would end the agent. It returns 1 without a dialog. The other two
+# wordings with the cursor off yes count as no dialog.
 detect() {
 	awk '
 	{ line[NR] = $0 }
@@ -70,6 +76,12 @@ detect() {
 				if (head == 0) head = i
 			}
 			if (head && line[i] ~ /❯[[:space:]]*1\.[[:space:]]*Yes/) { opt = i; break }
+			if (line[i] ~ /Trust this repository\?/) { repo = i; no = 0 }
+			if (repo && line[i] ~ /❯[[:space:]]*No, exit/) no = 1
+			if (repo && line[i] ~ /Yes, I trust this repository/) {
+				yes = (line[i] ~ /❯[[:space:]]*Yes/)
+				if (yes || no) { opt = i; head = repo; wrap = 1; rc = yes ? 0 : 3; break }
+			}
 		}
 		if (!opt) exit 1
 		for (i = head + 1; i < opt; i++) {
@@ -78,9 +90,18 @@ detect() {
 			# and the box character is three bytes.
 			gsub(/^([[:space:]]|│|\|)+/, "", s)
 			gsub(/([[:space:]]|│|\|)+$/, "", s)
-			if (s ~ /^\//) { print s; exit 0 }
+			if (folder == "") {
+				if (s ~ /^\//) folder = s
+				continue
+			}
+			# The terminal wraps a long path inside the word, so the parts
+			# join without a space.
+			if (!wrap || line[i] !~ /^[[:space:]]*(│|\|)/ || s ~ /^Opened from /) break
+			folder = folder s
 		}
-		exit 1
+		if (folder == "") exit 1
+		print folder
+		exit rc
 	}'
 }
 
@@ -180,7 +201,7 @@ pending() {
 		esac
 		# A pane that closed after the listing has no dialog, so it is skipped.
 		screen=$(pane capture "$a" 2>/dev/null) || continue
-		folder=$(printf '%s\n' "$screen" | detect) || continue
+		folder=$(printf '%s\n' "$screen" | detect) || [ $? -eq 3 ] || continue
 		if [ -n "$json" ]; then
 			[ -n "$first" ] || printf ','
 			printf '{"agent":%s,"folder":%s}' "$(json_string "$a")" "$(json_string "$folder")"
@@ -213,8 +234,13 @@ accept() {
 	multiplexer "$muxflag"
 	agents | grep -Fqx -- "$agent" || die $EX_UNKNOWN "no worker or reviewer $agent in $SFY_HOME"
 	screen=$(pane capture "$agent") || die $EX_PANE "cannot capture the pane of $agent"
-	folder=$(printf '%s\n' "$screen" | detect) || die $EX_REFUSED "$agent shows no trust dialog"
+	cursor=yes
+	folder=$(printf '%s\n' "$screen" | detect) || {
+		[ $? -eq 3 ] || die $EX_REFUSED "$agent shows no trust dialog"
+		cursor=no
+	}
 	[ "$folder" = "$want" ] || die $EX_REFUSED "$agent asks about $folder, not $want"
+	[ $cursor = yes ] || die $EX_REFUSED "the cursor of $agent stands on no"
 	pane enter "$agent" || die $EX_PANE "cannot send the key to $agent"
 	echo "accepted: $agent $folder"
 }
@@ -481,7 +507,8 @@ sync) sync "$@" ;;
 add) add "$@" ;;
 detect)
 	[ $# -eq 0 ] || usage
-	detect
+	# The command succeeds for each dialog that it prints.
+	detect || [ $? -eq 3 ]
 	;;
 *) usage ;;
 esac

@@ -103,6 +103,8 @@ detect_case "detect the newer dialog" "$screens/dialog.txt" 0 /home/user/src/exa
 detect_case "detect the older dialog, folder with a space" "$screens/dialog-old.txt" 0 "/home/user/src/other repo"
 detect_case "no dialog at the prompt" "$screens/prompt.txt" 1 ""
 detect_case "no dialog with the cursor on No" "$screens/dialog-cursor-no.txt" 1 ""
+detect_case "detect the repository dialog on No, folder on two lines" "$screens/dialog-repo-no.txt" 0 /home/user/src/example-repo-7fc0d8af
+detect_case "detect the repository dialog on yes, folder on one line" "$screens/dialog-repo-yes.txt" 0 /home/user/src/example-repo
 {
   cat "$screens/dialog.txt"
   i=0
@@ -200,6 +202,14 @@ cp "$screens/prompt.txt" "$tmp/screen/worker-t1"
 run "accept refused when the dialog is gone" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/example-repo
 cp "$screens/dialog-cursor-no.txt" "$tmp/screen/worker-t1"
 run "accept refused with the cursor on No" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/example-repo
+cp "$screens/dialog-repo-no.txt" "$tmp/screen/worker-t1"
+run "pending lists the repository dialog with the cursor on No" 0 "$(all_caps)" pending
+expect_out "pending prints the joined folder" "worker-t1	/home/user/src/example-repo-7fc0d8af"
+run "accept sends no key with the repository dialog on No" 1 "$(cap worker-t1)" accept worker-t1 /home/user/src/example-repo-7fc0d8af
+if [ "$(cat "$tmp/err")" = "lagom-trust: the cursor of worker-t1 stands on no" ]; then ok "the refusal says that the cursor stands on no"; else bad "cursor error: $(cat "$tmp/err")"; fi
+cp "$screens/dialog-repo-yes.txt" "$tmp/screen/worker-t1"
+run "accept sends one enter with the repository dialog on yes" 0 "$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 /home/user/src/example-repo
 run "accept refused for an unknown agent" 2 "" accept worker-t99 /home/user/src/example-repo
 run "accept refused for the main agent" 2 "" accept main /home/user/src/example-repo
 rm "$tmp/screen/worker-t1"
