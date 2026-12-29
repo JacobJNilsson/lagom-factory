@@ -305,7 +305,15 @@ A web UI or a script can call these two commands. Both find the agents of the fa
 
 The commands ask an adapter where an agent's pane is, so they keep no rule of their own. `bin/sfy-rex` is the Rex adapter and `bin/sfy-tmux` is the tmux adapter. Both take `capture --prefix P AGENT`, which prints the screen of the pane, `enter --prefix P AGENT`, which presses Enter in it, and `panes --prefix P AGENT...`. `lagom-trust` finds both next to the real file of the script, so a `git pull` is enough to get `sfy-tmux`. With Rex, `capture` uses `rex capture --unwrap --trim`. It looks in `tasks` first and then in the old window `<prefix>agents`. It exits 1 when the agent has no pane, and 2 when it cannot tell which pane it is. With tmux, the pane is the active pane of the tmux session `<prefix><agent>`, captured with `tmux capture-pane -p -J`.
 
-The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the cursor on option 1, "Yes". A dialog with the cursor on another option does not count.
+The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the options. The dialog has three known wordings:
+
+| Question | A dialog counts when |
+| --- | --- |
+| "Do you trust the files in this folder?" | The cursor is on option 1, "Yes". |
+| "Accessing workspace:" | The cursor is on option 1, "Yes". |
+| "Trust this repository?" | The cursor is on "No, exit" or on "Yes, I trust this repository". |
+
+The "Trust this repository?" dialog starts with the cursor on "No, exit". There Enter would end the agent, so `accept` refuses with exit 1 and says that the cursor stands on no. It sends no arrow key. To accept that dialog, attach to the agent's session and move the cursor to yes. Then press Enter there, or run `accept`. A long folder wraps over several lines of that dialog, and the commands join them.
 
 `lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `sfy-rex panes`, which runs `rex window ls --json` for `tasks` and then for each old agents session, or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
 
@@ -325,7 +333,7 @@ The commands treat a pane as showing the dialog when its last 40 lines hold the 
 | 3 | The multiplexer failed: the pane is missing, the capture failed, the key did not reach the pane, or Rex is not found. |
 | 64 | Usage error, or `SFY_HOME` is not set or not a folder. |
 
-`lagom-trust detect` reads a captured screen on stdin and prints the folder of its dialog. It exits 0 when a dialog shows and 1 when none does. The tests use it.
+`lagom-trust detect` reads a captured screen on stdin and prints the folder of its dialog. It exits 0 when a dialog counts, as the table above says, and 1 when none does. The tests use it.
 
 Run `sh test/trust.sh` to test the commands. It runs the detector on the screens in `test/fixtures/trust`, runs `pending` and `accept` against a fake `rex` and a fake `tmux`, and runs `sync` and `add` against a scratch config file. The screens are written by hand, because the worker that wrote them could not capture a live pane. The live dialog test has not run.
 
