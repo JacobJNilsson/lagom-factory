@@ -3,8 +3,8 @@
 # test/fixtures/trust. pending and accept run against a copy of the script
 # whose adapters, sfy-rex and sfy-tmux, are one fake that prints a screen per
 # agent and records its calls. One case runs the real sfy-rex against a fake
-# rex. sync and add run against a scratch config file in a temporary folder,
-# never the real one.
+# rex. sync, add and check run against scratch config files in a temporary
+# folder, never the real one.
 set -eu
 unset SFY_AGENT # accept refuses an agent, and an agent may run this test.
 here=$(cd "$(dirname "$0")" && pwd)
@@ -110,6 +110,8 @@ detect_case "no dialog at the prompt" "$screens/prompt.txt" 1 ""
 detect_case "no dialog with the cursor on No" "$screens/dialog-cursor-no.txt" 1 ""
 detect_case "detect the repository dialog on No, folder on two lines" "$screens/dialog-repo-no.txt" 0 /home/user/src/example-repo-7fc0d8af
 detect_case "detect the repository dialog on yes, folder on one line" "$screens/dialog-repo-yes.txt" 0 /home/user/src/example-repo
+detect_case "detect the folder dialog on No, folder on two lines" "$screens/dialog-folder-no.txt" 0 /home/user/src/example-folder-7fc0d8af
+detect_case "detect the folder dialog on yes, folder on one line" "$screens/dialog-folder-yes.txt" 0 /home/user/src/example-folder
 {
   cat "$screens/dialog.txt"
   i=0
@@ -230,6 +232,14 @@ $(down worker-t1)
 $(cap worker-t1)
 $(enter worker-t1)" accept worker-t1 "$repo" --multiplexer tmux
 mx=rex
+folder=/home/user/src/example-folder-7fc0d8af
+cp "$screens/dialog-folder-no.txt" "$tmp/screen/worker-t1"
+sed -e 's/❯ No, exit/  No, exit/' -e 's/  Yes, I trust/❯ Yes, I trust/' \
+  "$screens/dialog-folder-no.txt" >"$tmp/screen/worker-t1.next"
+run "accept moves to yes in the folder dialog, then sends one enter" 0 "$(cap worker-t1)
+$(down worker-t1)
+$(cap worker-t1)
+$(enter worker-t1)" accept worker-t1 "$folder"
 
 five_looks="$(cap worker-t1)
 $(down worker-t1)
@@ -502,6 +512,55 @@ sync_run "add stops on a signal" 143 add "$new" --config "$lockcfg"
 PATH=$old_path
 no_lock "add after a signal" "$lockcfg"
 
+# --- check
+
+# A repo with a subfolder and a worktree, a plain folder that holds a subfolder
+# and a repo, and a loose plain folder. The config marks the repo and the plain
+# folder.
+mkdir -p "$tmp/check/repo/sub" "$tmp/check/plain/child" "$tmp/check/plain/repo" "$tmp/check/loose"
+checked=$(cd "$tmp/check" && pwd -P)
+git_q -C "$checked/repo" init
+git_q -C "$checked/repo" commit --allow-empty -m init
+git_q -C "$checked/repo" worktree add "$checked/wt" -b task-check
+git_q -C "$checked/plain/repo" init
+checkcfg=$tmp/check-config.json
+jq -n '{projects: ($ARGS.positional | map({key: ., value: {hasTrustDialogAccepted: true}}) | from_entries)}' \
+  --args "$checked/repo" "$checked/plain" >"$checkcfg"
+# The old time of the config and the held lock show a write or a wait for the lock.
+touch -t 200001010000 "$checkcfg"
+touch -t 200001010001 "$tmp/after-config"
+before=$(cksum <"$checkcfg")
+mkdir "$checkcfg.lock"
+
+# check_case DESCRIPTION EXPECTED-RC FOLDER NAMED-FOLDER [CONFIG]
+check_case() {
+  word=trusted
+  [ "$2" = 0 ] || word="not trusted"
+  sync_run "check $1" "$2" check "$3" --config "${5:-$checkcfg}"
+  expect_out "check $1 names the folder" "$word: $4"
+}
+check_case "a marked repo root" 0 "$checked/repo" "$checked/repo"
+check_case "a folder inside the repo" 0 "$checked/repo/sub" "$checked/repo"
+check_case "a worktree of the repo" 0 "$checked/wt" "$checked/repo"
+check_case "a repo below a marked plain folder" 5 "$checked/plain/repo" "$checked/plain/repo"
+check_case "a plain folder below a marked plain folder" 0 "$checked/plain/child" "$checked/plain/child"
+check_case "an unmarked folder" 5 "$checked/loose" "$checked/loose"
+check_case "without a config file" 5 "$checked/repo" "$checked/repo" "$tmp/no-config.json"
+if [ ! -e "$tmp/no-config.json" ]; then ok "check makes no config file"; else bad "check made a config file"; fi
+if [ "$(cksum <"$checkcfg")" = "$before" ] && [ -z "$(find "$checkcfg" -newer "$tmp/after-config")" ]; then
+  ok "check leaves the bytes and the time of the config"
+else
+  bad "check wrote the config"
+fi
+rmdir "$checkcfg.lock"
+no_lock "check" "$checkcfg"
+
+sync_run "add before check" 0 add "$checked/loose" --config "$checkcfg"
+check_case "after add" 0 "$checked/loose" "$checked/loose"
+sync_run "check refuses a broken config" 1 check "$checked/repo" --config "$tmp/broken.json"
+sync_run "check refuses a missing folder" 1 check "$tmp/nothing" --config "$checkcfg"
+sync_run "check needs a folder" 64 check
+
 # --- git links
 #
 # sync and add trust a repo only through git links that agree. A worktree's
@@ -556,6 +615,8 @@ sync_run "add refuses a .git file that names another repo" 1 add "$sfy_home/work
 expect_skip "add notes the .git file" "$t4"
 sync_run "add refuses a wrong back link" 1 add "$sfy_home/work/t5" --config "$cfg"
 expect_skip "add notes the back link" "$t5"
+sync_run "check refuses a wrong back link" 1 check "$sfy_home/work/t5" --config "$cfg"
+expect_skip "check notes the back link" "$t5"
 if [ "$(cksum <"$cfg")" = "$before" ]; then ok "a refused add leaves the config unchanged"; else bad "a refused add changed the config"; fi
 rm -r "$sfy_home/work/t4" "$sfy_home/work/t5"
 

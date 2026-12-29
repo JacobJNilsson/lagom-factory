@@ -9,7 +9,7 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 ### Prerequisites
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
-- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust pending`, `accept`, `add` and `sync` need. The pull request flow needs `gh`.
+- [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust pending`, `accept`, `add`, `sync` and `check` need. The pull request flow needs `gh`.
 - [sfy](https://github.com/JacobJNilsson/simple-factory) 0.23.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
@@ -286,7 +286,7 @@ Run `sh test/names.sh` to test the `alive` exit codes and the Rex lookup. It cal
 
 Claude Code shows a trust dialog the first time it runs in a folder it has not seen. sfy marks the folder as trusted before each worker and reviewer starts, so an agent shows the dialog only when that write fails. It then waits until someone accepts the dialog. [docs/claude-trust.md](docs/claude-trust.md) explains the rules and which folders sfy trusts.
 
-`bin/lagom-trust` works on the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. It has two parts: commands that mark folders as trusted, and commands that find and accept a dialog that already shows.
+`bin/lagom-trust` works on the factory in `SFY_HOME`. `install.sh` links it to `~/.local/bin/lagom-trust`. Its commands mark folders as trusted, tell whether a folder is trusted, or find and accept a dialog that already shows.
 
 ### Mark folders as trusted
 
@@ -299,21 +299,33 @@ Both commands run git with fixed settings that turn off hooks, credential helper
 
 Both commands set `projects.<folder>.hasTrustDialogAccepted` to `true` in Claude Code's config file and keep every other key. The file is the `--config` value, then `$LAGOM_TRUST_CONFIG`, then `.claude.json` in `$CLAUDE_CONFIG_DIR` or `$HOME`. Before they write, both commands take the lock that Claude Code and sfy take on that file, the folder `<config>.lock`. While another process holds the lock, they try again for 20 seconds. `LAGOM_TRUST_LOCK_WAIT` sets another number of whole seconds, which the tests use. They never remove a lock that they did not make, however old. They write a temporary file next to the config and rename it over the config. When the config changes while they work, they start again. A run that marks nothing new takes no lock and leaves the file as it was. They print `trusted: FOLDER` for each new mark and `ok: FOLDER is trusted` when nothing changed. They need `jq`. They exit 0 on success, 1 when the config is not valid JSON, cannot be written or keeps changing, when another process keeps the lock, or when `REPO` does not exist or its git links do not match its repo, and 64 on a usage error. `sync` also exits 64 when `SFY_HOME` is not set or not a folder.
 
+### Ask whether a folder is trusted
+
+`lagom-trust check FOLDER [--config FILE]` tells whether Claude Code trusts `FOLDER`. It answers for the folder that Claude Code would ask about, which is the folder that `add` marks. A mark on a parent folder covers a folder outside git, but never a git repo. It reads the same config file as `add`, and a file that does not exist means that no folder is trusted. It writes nothing, takes no lock and needs `jq`. It prints one line, `trusted: FOLDER` or `not trusted: FOLDER`.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Claude Code trusts the folder. |
+| 1 | No answer: `FOLDER` does not exist, its git links do not match its repo, the config file cannot be read or is not valid JSON, or `jq` is missing. A line on stderr says which. |
+| 5 | Claude Code does not trust the folder. |
+| 64 | Usage error. An unknown command exits with this code too. |
+
 ### Accept a dialog that shows
 
 A web UI or a script can call these two commands. Both find the agents of the factory in the `agents` of each task in `<sfy_home>/status.json`, which needs `jq`. Archived tasks are not in that file, so their agents are left out. A missing file, or one with another `version` than 1, gives no agents and one line on stderr. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then from `sfy config --json`, and default to `rex`.
 
 The commands ask an adapter where an agent's pane is, so they keep no rule of their own. `bin/sfy-rex` is the Rex adapter and `bin/sfy-tmux` is the tmux adapter. Both take `capture --prefix P AGENT`, which prints the screen of the pane, `keys --prefix P AGENT KEY...`, which presses keys in it, `enter --prefix P AGENT`, which presses Enter in it, and `panes --prefix P AGENT...`. `lagom-trust` finds both next to the real file of the script, so a `git pull` is enough to get `sfy-tmux`. With Rex, `capture` uses `rex capture --unwrap --trim`. It looks in `tasks` first and then in the old window `<prefix>agents`. It exits 1 when the agent has no pane, and 2 when it cannot tell which pane it is. With tmux, the pane is the active pane of the tmux session `<prefix><agent>`, captured with `tmux capture-pane -p -J`.
 
-The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the options. The dialog has three known wordings:
+The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the options. The dialog has these known wordings:
 
 | Question | A dialog counts when |
 | --- | --- |
 | "Do you trust the files in this folder?" | The cursor is on option 1, "Yes". |
 | "Accessing workspace:" | The cursor is on option 1, "Yes". |
 | "Trust this repository?" | The cursor is on "No, exit" or on "Yes, I trust this repository". |
+| "Trust this folder?" | The cursor is on "No, exit" or on "Yes, I trust this folder". |
 
-The "Trust this repository?" dialog starts with the cursor on "No, exit", where Enter would end the agent. A call of `accept` is the yes of the person who calls it, so `accept` moves the cursor itself. A long folder wraps over several lines of that dialog, and the commands join them.
+The "Trust this repository?" and "Trust this folder?" dialogs start with the cursor on "No, exit", where Enter would end the agent. A call of `accept` is the yes of the person who calls it, so `accept` moves the cursor itself. A long folder wraps over several lines of these dialogs, and the commands join them.
 
 `lagom-trust pending [--json] [--multiplexer rex|tmux]` lists each agent whose pane shows the dialog. It lists the panes once, with `sfy-rex panes`, which runs `rex window ls --json` for `tasks` and then for each old agents session, or with `tmux list-sessions`. Then it captures only the agents that have a pane, so the folders of agents that ended cost no call. A failed listing counts as no pane. Without `--multiplexer`, `pending` asks `sfy config` for the multiplexer. The text output has one line per agent, the agent name and the folder with a tab between them. The `--json` output is one array on one line, empty when no agent waits:
 
@@ -325,7 +337,7 @@ The "Trust this repository?" dialog starts with the cursor on "No, exit", where 
 
 `lagom-trust accept AGENT FOLDER [--multiplexer rex|tmux]` captures the agent's pane again. It sends one Enter to that pane only when the dialog still shows, names `FOLDER` exactly and has the cursor on "Yes". Pass the folder as `pending` printed it. It prints `accepted: AGENT FOLDER` on success. Each refusal prints a short reason on stderr.
 
-With the "Trust this repository?" dialog on "No, exit", `accept` first sends one down key to the pane. Then it captures the pane up to 5 times, with a pause of 0.2 seconds before each capture. It sends Enter only when a capture shows that dialog for `FOLDER` with the cursor on "Yes, I trust this repository". Otherwise it sends nothing more and says `the cursor of AGENT did not move to yes`. It stops capturing early when the multiplexer is slow, so that the call ends before a caller's time limit. It sends no other input and touches no other pane.
+With one of these two dialogs on "No, exit", `accept` first sends one down key to the pane. Then it captures the pane up to 5 times, with a pause of 0.2 seconds before each capture. It sends Enter only when a capture shows that dialog for `FOLDER` with the cursor on yes. Otherwise it sends nothing more and says `the cursor of AGENT did not move to yes`. It stops capturing early when the multiplexer is slow, so that the call ends before a caller's time limit. It sends no other input and touches no other pane.
 
 Only a person accepts trust. `accept` refuses with `a person accepts trust, not an agent` when `SFY_AGENT` is set, and sfy sets it in every session of an agent. This guards against a mistake and is no security boundary, because an agent can unset the variable.
 
@@ -341,7 +353,7 @@ The exit codes:
 
 `lagom-trust detect` reads a captured screen on stdin and prints the folder of its dialog. It exits 0 when a dialog counts, as the table above says, and 1 when none does. The tests use it.
 
-Run `sh test/trust.sh` to test the commands. It runs the detector on the screens in `test/fixtures/trust`, runs `pending` and `accept` against a fake `rex` and a fake `tmux`, and runs `sync` and `add` against a scratch config file. The screens are written by hand, because the worker that wrote them could not capture a live pane. The live dialog test has not run.
+Run `sh test/trust.sh` to test the commands. It runs the detector on the screens in `test/fixtures/trust`, runs `pending` and `accept` against a fake `rex` and a fake `tmux`, and runs `sync`, `add` and `check` against a scratch config file. The screens are written by hand, because the worker that wrote them could not capture a live pane. The live dialog test has not run.
 
 ## lagom-lead
 

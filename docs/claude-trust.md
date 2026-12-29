@@ -51,9 +51,13 @@ sfy does not mark the working folder of the lead. You accept that dialog yoursel
 
 `lagom-trust add <repo>` marks one repo. For a worktree it marks the main checkout. The [README](../README.md#folder-trust) lists the commands, their output and their exit codes.
 
+## How lagom-trust answers whether a folder is trusted
+
+`lagom-trust check <folder>` reads the config file and writes nothing. It picks the folder that `add` would mark, by the rules in [How lagom-trust reads a repo](#how-lagom-trust-reads-a-repo). For a repo, a submodule or a bare repo, only the mark of that folder counts. For a folder outside git, the mark of the folder or of any parent counts.
+
 ## How lagom-trust reads a repo
 
-Agents can write the folders that `lagom-trust` inspects. A folder's `.git` entry therefore must not decide on its own which repo becomes trusted.
+Agents can write the folders that `lagom-trust` inspects. A folder's `.git` entry therefore must not decide on its own which repo becomes trusted or counts as trusted.
 
 `lagom-trust` runs each git call with fixed settings. It turns off hooks, the file system monitor, the `file` and `ext` protocols, credential helpers and the ssh command. It removes the git variables that name another repo or add config, and it skips the system config. Git still reads the config that it finds in the folder.
 
@@ -63,7 +67,7 @@ It asks git for the folder's own git folder with `rev-parse --absolute-git-dir`.
 2. A `.git` folder counts only when the folder sits inside the repo that holds it. The key is that repo's root.
 3. A submodule, a bare repo or a folder outside git keeps itself as the key.
 
-When the links do not agree, or git fails in a folder that has a `.git` entry, `lagom-trust` prints `lagom-trust: skipped <dir>: its git link does not match its repo` on stderr. `sync` leaves that folder out and marks the others. `add` exits 1 and leaves the config unchanged.
+When the links do not agree, or git fails in a folder that has a `.git` entry, `lagom-trust` prints `lagom-trust: skipped <dir>: its git link does not match its repo` on stderr. `sync` leaves that folder out and marks the others. `add` and `check` exit 1, and `add` leaves the config unchanged.
 
 These checks do not cover a process that changes the links while `lagom-trust` runs. An agent that can write a repo's git folder can also write both links of a worktree in that repo.
 
