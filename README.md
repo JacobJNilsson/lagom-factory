@@ -164,7 +164,7 @@ Each default below works out of the box. The table says how to override it. Over
 | `max_workers = 4` | `defaults/config.toml` | `max_workers` in `.sfy/config.toml` |
 | `headless = true`: the sfy process runs detached, with its log in `sfy.log` in the factory folder | `defaults/config.toml` | `headless` in `.sfy/config.toml` |
 | Code Mode for the lead: `env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1" }` in `[session_settings.lead]` | `defaults/config.toml` | `env` in `[session_settings.lead]` of `.sfy/config.toml` |
-| The lead runs `gh pr list`, `gh pr view`, `gh pr checks` and `gh pr update-branch` without a prompt. `gh pr merge` still asks | `[session_rules.lead]` in `defaults/config.toml` | `[session_rules.lead]` in `.sfy/config.toml` |
+| The lead runs `gh pr list`, `gh pr view`, `gh pr checks`, `gh pr update-branch` and `lagom-status` without a prompt. `gh pr merge` still asks | `[session_rules.lead]` in `defaults/config.toml` | `[session_rules.lead]` in `.sfy/config.toml` |
 | Workers run `git fetch origin`, `gh pr list --head` and `gh pr create --title * --body-file pr-body.md` outside the sandbox, and reviewers run `gh pr view`, `gh pr diff` and `gh pr checks` there. The commands need the GitHub login, which the sandbox hides | `[session_rules.worker]` and `[session_rules.reviewer]` in `defaults/config.toml` | the same tables in `.sfy/config.toml`. A list there replaces the default list |
 | tmux as multiplexer, sfy's default. `./install.sh --rex` sets Rex | `machine/rex.toml`, `bin/sfy-rex` | `multiplexer` in `~/.sfy/config.toml` |
 | Plan model `claude-opus-5-5` | `defaults/prompts/lead.d/plan-first.md` | `.sfy/prompts/lead.d/plan-first.md` |
@@ -350,6 +350,20 @@ The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that f
 
 Run `sh test/lead.sh` to test the command against a fake `rex`, a fake `tmux` and a fake `sfy`.
 
+## lagom-status
+
+`bin/lagom-status` prints one page on the true state of the factory in `SFY_HOME`. `defaults/prompts/lead.d/status.md` tells the lead to run it at each start of a conversation and after a conversation was shortened, and to trust it over `notes.md`. The command takes no argument and changes nothing. It needs `jq`, and `install.sh` links it to `~/.local/bin/lagom-status`.
+
+The page has these parts. Each list shows at most 10 lines, then `and N more`.
+
+- **Waits for the operator:** the first heading of each element of `<sfy_home>/canvas.html` that has `data-need` and not the class `done`. A factory without a canvas has no such part.
+- **Tasks:** the tasks of `<sfy_home>/status.json` that are blocked or escalated, approved, in review or working, then the number of queued tasks. The heading names the time of the last change of that file. It also says when `sfy` does not run.
+- **Versions:** the version of `sfy`.
+
+A source that cannot be read gives a line that says which one and why. The command exits with 0 when it printed the page, and with 64 on an argument or when `SFY_HOME` is not set or not a folder. Run `sh test/status.sh` to test it against a fake `sfy`.
+
+`[session_rules.lead]` in `defaults/config.toml` lets the lead run `lagom-status` without a prompt. A factory with its own `allow` list for the lead replaces the default list, so add `"Bash(lagom-status)"` to it.
+
 ## Plan first
 
 Every factory runs a task that changes a repo in two steps. `defaults/prompts/lead.d/plan-first.md` tells the main agent how, and it names the plan model. That file is the one place to change the model.
@@ -367,7 +381,7 @@ Follow [Getting started](#getting-started) for the order.
 
 The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex, and `lfy restart` in each lagom factory.
 
-`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust` and `bin/lagom-lead` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust`, `bin/lagom-lead` and `bin/lagom-status` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
 
 ## Set up a machine
 

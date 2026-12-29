@@ -29,9 +29,10 @@ includeCoAuthoredBy = false
 preferredNotifChannel = "notifications_disabled"
 includeCoAuthoredBy = false
 
-# The lead runs these gh commands in the pull request flow without a prompt.
+# The lead runs these gh commands in the pull request flow, and lagom-status,
+# without a prompt.
 [session_rules.lead]
-allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]
+allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)", "Bash(lagom-status)"]
 
 # These commands need the GitHub login, and the sandbox hides it. They leave the
 # sandbox only in exactly these forms. Each excluded command also needs an

@@ -14,6 +14,7 @@ layout() {
 		echo "bin/sfy-rex .local/bin/sfy-rex"
 		echo "bin/lagom-trust .local/bin/lagom-trust"
 		echo "bin/lagom-lead .local/bin/lagom-lead"
+		echo "bin/lagom-status .local/bin/lagom-status"
 		;;
 	rex-templates) echo "machine/rex.toml .sfy/config.d/50-lagom-rex.toml" ;;
 	slice)
