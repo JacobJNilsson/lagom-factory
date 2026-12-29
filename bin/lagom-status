@@ -1,7 +1,8 @@
 #!/bin/sh
 # Prints one page on the state of the factory in SFY_HOME, for its lead. The
-# page reads the canvas, sfy's status.json and sfy's version at the time of the
-# call. It changes nothing. The README documents the parts.
+# page reads the canvas, sfy's status.json, the open pull requests and the
+# versions of programs at the time of the call. It changes nothing. The README
+# documents the parts.
 #
 # Usage: lagom-status
 
@@ -11,6 +12,8 @@ export LC_ALL
 
 EX_USAGE=64
 MAX_PART=10
+# Seconds that one call of another program may take.
+TIME_LIMIT=5
 
 # clean is a jq function that makes a text safe for one line of the page.
 CLEAN='def clean: [explode[] | if . == 9 or . == 10 then 32 else . end | select(. >= 32 and (. < 127 or . > 159))] | implode | .[0:200];'
@@ -22,10 +25,49 @@ die() {
 	exit "$code"
 }
 
+# one_line TEXT prints the first line of TEXT without control characters.
+one_line() {
+	printf '%s\n' "$1" | sed -n 1p | jq -Rr "$CLEAN clean"
+}
+
+# add_line LIST LINE prints LIST with LINE as its last line. An empty LIST or
+# LINE adds no empty line.
+add_line() {
+	if [ -n "$1" ] && [ -n "$2" ]; then
+		printf '%s\n%s' "$1" "$2"
+	else
+		printf '%s' "$1$2"
+	fi
+}
+
 # part TITLE LINES prints one part of the page, at most 10 lines of it.
 part() {
 	printf '%s:\n' "$1"
 	printf '%s\n' "${2:-none}" | awk -v max=$MAX_PART 'NR <= max { print } END { if (NR > max) print "and " NR - max " more" }'
+}
+
+# limited PROGRAM ARGS... runs PROGRAM itself, never through a shell, in the
+# folder / with an empty standard input. After TIME_LIMIT seconds it kills the
+# program with its children and exits 124. It exits 127 when PROGRAM cannot
+# start.
+limited() {
+	perl -e '
+		my $seconds = shift;
+		chdir "/" or exit 126;
+		defined(my $pid = fork) or exit 126;
+		if (!$pid) {
+			setpgrp;
+			exec { $ARGV[0] } @ARGV;
+			exit 127;
+		}
+		$SIG{ALRM} = sub { kill "KILL", -$pid; exit 124 };
+		alarm $seconds;
+		waitpid $pid, 0;
+		my $status = $?;
+		# A child that outlives the program would hold its output open.
+		kill "KILL", -$pid;
+		exit($status & 127 ? 128 : $status >> 8);
+	' $TIME_LIMIT "$@" </dev/null
 }
 
 # questions prints the first heading of each element of canvas.html that has
@@ -110,15 +152,16 @@ waiting_part() {
 	echo
 }
 
-# tasks_part prints the tasks of status.json that are blocked, approved, in
-# review or working, in that order, and the number of queued tasks.
-tasks_part() {
+# read_status sets $open to one "ID LINE" line for each task that is blocked,
+# approved, in review or working, in that order, and $queued to the number of
+# queued tasks. When status.json cannot be read, it sets $status_error and fails.
+read_status() {
 	status=$SFY_HOME/status.json
+	status_error=
 	if [ ! -f "$status" ] || [ ! -r "$status" ]; then
-		part 'Tasks' 'cannot read status.json: it is not a readable file'
-		return
+		status_error='cannot read status.json: it is not a readable file'
+		return 1
 	fi
-	# The first line of summary is the number of queued tasks.
 	summary=$(jq -r "$CLEAN"'
 		def rank:
 			if .wait.kind == "blocked" or .wait.kind == "escalated" or .state == "escalated" then 0
@@ -128,33 +171,144 @@ tasks_part() {
 			else null end;
 		if .version != 1 then error("version") else .tasks end
 		| ([.[] | select(.state == "queued")] | length),
-			([.[] | select(rank != null)] | sort_by(rank)[] | "- \(.id | clean) \(.label | clean): \(.title | clean)")
+			([.[] | select(rank != null)] | sort_by(rank)[] | "\(.id | clean) - \(.id | clean) \(.label | clean): \(.title | clean)")
 		' "$status" 2>/dev/null) && [ -n "$summary" ] || {
 		# jq succeeds with no output on an empty file.
-		part 'Tasks' 'cannot read status.json: it is not a status file of version 1'
-		return
+		status_error='cannot read status.json: it is not a status file of version 1'
+		return 1
 	}
+	queued=$(printf '%s\n' "$summary" | sed -n 1p)
+	open=$(printf '%s\n' "$summary" | sed 1d)
+}
+
+tasks_part() {
+	if [ -n "$status_error" ]; then
+		part 'Tasks' "$status_error"
+		return
+	fi
 	# Local time, as in the labels of blocked tasks.
-	changed=$(date -r "$status" '+%Y-%m-%d %H:%M %Z')
-	# sfy features names the running sfy process of the factory, or null.
-	running=$(sfy features --json 2>/dev/null |
+	changed=$(date -r "$SFY_HOME/status.json" '+%Y-%m-%d %H:%M %Z')
+	running=$(limited sfy features --json 2>/dev/null |
 		jq -r 'if .version != 1 then error("version") elif .process then "yes" else "no" end' 2>/dev/null)
 	case $running in
 	yes) title="Tasks (state of $changed)" ;;
 	no) title="Tasks (sfy does not run, state of $changed)" ;;
 	*) title="Tasks (cannot tell whether sfy runs, state of $changed)" ;;
 	esac
-	part "$title" "$(printf '%s\n' "$summary" | sed 1d)"
-	echo "$(printf '%s\n' "$summary" | sed -n 1p) queued"
+	part "$title" "$(printf '%s' "$open" | cut -d ' ' -f 2-)"
+	echo "$queued queued"
 }
 
-versions_part() {
-	if out=$(sfy --version 2>/dev/null); then
-		line="- sfy: $(printf '%s\n' "$out" | sed -n 1p | jq -Rr "$CLEAN clean")"
+# repos sets $urls to the origin URL of each repo of the open tasks, one per
+# line, and $errors to one line for each repo that has none.
+repos() {
+	urls='' errors=''
+	for id in $(printf '%s\n' "$open" | cut -d ' ' -f 1); do
+		case $id in *[!a-z0-9-]*) continue ;; esac
+		file=$SFY_HOME/tasks/$id/task.md
+		if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+			errors=$(add_line "$errors" "- cannot read tasks/$id/task.md, so its repo is unknown")
+			continue
+		fi
+		repo=$(awk '/^## /{ on = ($0 ~ /^## Repo[[:space:]]*$/); next } on && NF { print; exit }' "$file")
+		case $repo in
+		'') continue ;;
+		/*)
+			url=$(git -C "$repo" config --get remote.origin.url 2>/dev/null) || {
+				errors=$(add_line "$errors" "- $(one_line "${repo##*/}"): no remote origin to list pull requests of")
+				continue
+			}
+			;;
+		*) url=$repo ;;
+		esac
+		url=${url%/}
+		urls=$(add_line "$urls" "${url%.git}")
+	done
+	urls=$(printf '%s\n' "$urls" | sort -u)
+	errors=$(printf '%s\n' "$errors" | awk 'NF && !seen[$0]++')
+}
+
+# pull_requests prints one line for each open pull request of the repos, after
+# one line for each repo that cannot be read. A gh without a login or a network
+# fails for every repo, so then it prints that alone.
+pull_requests() {
+	repos
+	found=
+	for url in $urls; do
+		name=$(one_line "${url##*/}")
+		out=$(limited gh pr list --repo "$url" --state open --limit 100 \
+			--json number,title,mergeStateStatus,statusCheckRollup 2>&1)
+		rc=$?
+		case $rc:$out in
+		0:*) ;;
+		4:*)
+			echo 'cannot read: gh is not logged in'
+			return
+			;;
+		*'error connecting'*)
+			echo 'cannot read: gh has no network connection'
+			return
+			;;
+		124:*)
+			errors=$(add_line "$errors" "- $name: cannot read: gh did not answer in $TIME_LIMIT seconds")
+			continue
+			;;
+		127:*)
+			echo 'cannot read: gh does not start'
+			return
+			;;
+		*)
+			errors=$(add_line "$errors" "- $name: cannot read: $(one_line "${out:-gh exited with $rc}")")
+			continue
+			;;
+		esac
+		# gh may write notes to stderr beside the JSON line.
+		lines=$(printf '%s\n' "$out" | grep '^\[' | jq -r --arg repo "$name" "$CLEAN"'
+			def result: .state // (if .status == "COMPLETED" then .conclusion else "PENDING" end);
+			def checks: [.statusCheckRollup[]? | result]
+				| if length == 0 then "no checks"
+				elif any(IN("FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE")) then "checks fail"
+				elif any(. == "CANCELLED") then "checks cancelled"
+				elif any(IN("PENDING", "EXPECTED")) then "checks run"
+				else "checks pass" end;
+			.[] | "- \($repo) #\(.number): \(.title | clean) (\(checks)\(if .mergeStateStatus == "BEHIND" then ", behind" else "" end))"
+		') || lines="- $name: cannot read: gh printed no list"
+		found=$(add_line "$found" "$lines")
+	done
+	add_line "$errors" "$found"
+}
+
+pull_request_part() {
+	if [ -n "$status_error" ]; then
+		lines='cannot read: the tasks are unknown'
 	else
-		line='- sfy: cannot read its version: sfy --version failed'
+		lines=$(pull_requests)
 	fi
-	part 'Versions' "$line"
+	# GitHub does not report every stale branch, so silence on a line does not
+	# mean that its branch is up to date.
+	part 'Open pull requests (behind: only where GitHub reports it)' "$lines"
+}
+
+# version NAME prints a line with the first line that NAME answers to
+# --version. A program that is not installed has no line.
+version() {
+	command -v "$1" >/dev/null 2>&1 || return 0
+	out=$(limited "$1" --version 2>&1)
+	case $? in
+	0) printf -- '- %s: %s\n' "$1" "$(one_line "$out" | cut -c 1-100)" ;;
+	124) echo "- $1: cannot read: no answer in $TIME_LIMIT seconds" ;;
+	*) echo "- $1: cannot read: --version fails" ;;
+	esac
+}
+
+# The programs are fixed here, so no file of the factory can choose a program
+# that runs.
+versions_part() {
+	part 'Versions' "$(
+		version sfy
+		version gh
+		version claude
+	)"
 }
 
 [ $# -eq 0 ] || die $EX_USAGE "usage: lagom-status"
@@ -162,6 +316,9 @@ versions_part() {
 [ -d "$SFY_HOME" ] || die $EX_USAGE "no folder $SFY_HOME"
 
 waiting_part
+read_status
 tasks_part
+echo
+pull_request_part
 echo
 versions_part

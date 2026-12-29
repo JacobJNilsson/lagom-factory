@@ -352,15 +352,16 @@ Run `sh test/lead.sh` to test the command against a fake `rex`, a fake `tmux` an
 
 ## lagom-status
 
-`bin/lagom-status` prints one page on the true state of the factory in `SFY_HOME`. `defaults/prompts/lead.d/status.md` tells the lead to run it at each start of a conversation and after a conversation was shortened, and to trust it over `notes.md`. The command takes no argument and changes nothing. It needs `jq`, and `install.sh` links it to `~/.local/bin/lagom-status`.
+`bin/lagom-status` prints one page on the true state of the factory in `SFY_HOME`. `defaults/prompts/lead.d/status.md` tells the lead to run it at each start of a conversation and after a conversation was shortened, and to trust it over `notes.md`. The command takes no argument and changes nothing. It needs `jq`, `perl`, `git` and `gh`, and `install.sh` links it to `~/.local/bin/lagom-status`.
 
-The page has these parts. Each list shows at most 10 lines, then `and N more`.
+The page has these parts. Each part shows at most 10 lines, then `and N more`.
 
 - **Waits for the operator:** the first heading of each element of `<sfy_home>/canvas.html` that has `data-need` and not the class `done`. A factory without a canvas has no such part.
 - **Tasks:** the tasks of `<sfy_home>/status.json` that are blocked or escalated, approved, in review or working, then the number of queued tasks. The heading names the time of the last change of that file. It also says when `sfy` does not run.
-- **Versions:** the version of `sfy`.
+- **Open pull requests:** the open pull requests of the repos of those tasks, with the state of their checks. One `gh pr list` call reads each repo. A line says `behind` when GitHub reports the branch as behind. GitHub reports that only for some repos, such as one that requires an up-to-date branch before a merge. So a line without `behind` does not mean that the branch is up to date.
+- **Versions:** the first line that `sfy`, `gh` and `claude` each print for `--version`. A program that is not installed has no line.
 
-A source that cannot be read gives a line that says which one and why. The command exits with 0 when it printed the page, and with 64 on an argument or when `SFY_HOME` is not set or not a folder. Run `sh test/status.sh` to test it against a fake `sfy`.
+A source that cannot be read gives a line that says which one and why. Each call of `sfy`, `gh` or `claude` ends after 5 seconds, and runs without a shell, in the folder `/`, with an empty standard input. The command exits with 0 when it printed the page, and with 64 on an argument or when `SFY_HOME` is not set or not a folder. Run `sh test/status.sh` to test it against a fake `sfy`, `gh` and `claude`.
 
 `[session_rules.lead]` in `defaults/config.toml` lets the lead run `lagom-status` without a prompt. A factory with its own `allow` list for the lead replaces the default list, so add `"Bash(lagom-status)"` to it.
 
