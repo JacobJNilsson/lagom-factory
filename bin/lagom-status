@@ -1,0 +1,167 @@
+#!/bin/sh
+# Prints one page on the state of the factory in SFY_HOME, for its lead. The
+# page reads the canvas, sfy's status.json and sfy's version at the time of the
+# call. It changes nothing. The README documents the parts.
+#
+# Usage: lagom-status
+
+# The C locale keeps awk from failing on a byte that is not valid UTF-8.
+LC_ALL=C
+export LC_ALL
+
+EX_USAGE=64
+MAX_PART=10
+
+# clean is a jq function that makes a text safe for one line of the page.
+CLEAN='def clean: [explode[] | if . == 9 or . == 10 then 32 else . end | select(. >= 32 and (. < 127 or . > 159))] | implode | .[0:200];'
+
+die() {
+	code=$1
+	shift
+	echo "lagom-status: $*" >&2
+	exit "$code"
+}
+
+# part TITLE LINES prints one part of the page, at most 10 lines of it.
+part() {
+	printf '%s:\n' "$1"
+	printf '%s\n' "${2:-none}" | awk -v max=$MAX_PART 'NR <= max { print } END { if (NR > max) print "and " NR - max " more" }'
+}
+
+# questions prints the first heading of each element of canvas.html that has
+# data-need and not the class done.
+questions() {
+	found=$(awk '
+	# without returns text with each block from open to close_mark removed.
+	function without(text, open, close_mark,    out, from, end) {
+		while ((from = index(text, open)) > 0) {
+			out = out substr(text, 1, from - 1)
+			text = substr(text, from)
+			end = index(text, close_mark)
+			text = end ? substr(text, end + length(close_mark)) : ""
+		}
+		return out text
+	}
+	function show(text) {
+		gsub(/[[:space:]]+/, " ", text)
+		gsub(/^ | $/, "", text)
+		gsub(/&lt;/, "<", text)
+		gsub(/&gt;/, ">", text)
+		gsub(/&quot;/, "\"", text)
+		gsub(/&#39;/, "\047", text)
+		gsub(/&amp;/, "\\&", text)
+		print "- " text
+		open_element = ""
+		in_heading = 0
+	}
+	{ page = page $0 " " }
+	END {
+		page = without(page, "<!--", "-->")
+		page = without(page, "<script", "</script>")
+		page = without(page, "<style", "</style>")
+		count = split(page, piece, "<")
+		for (i = 2; i <= count; i++) {
+			closing = sub(/^\//, "", piece[i])
+			if (!match(piece[i], /^[A-Za-z][A-Za-z0-9-]*/)) {
+				if (in_heading) heading = heading "<" piece[i]
+				continue
+			}
+			name = tolower(substr(piece[i], 1, RLENGTH))
+			rest = substr(piece[i], RLENGTH + 1)
+			# The tag ends at the first ">" outside quotes.
+			if (!match(rest, /^([^>"\047]|"[^"]*"|\047[^\047]*\047)*>/)) continue
+			attributes = substr(rest, 1, RLENGTH - 1)
+			text = substr(rest, RLENGTH + 1)
+			names = attributes
+			gsub(/"[^"]*"|\047[^\047]*\047/, "", names)
+			done_class = attributes ~ /class="([^"]* )?done( [^"]*)?"/
+			if (!closing && names ~ /(^|[[:space:]])data-need([[:space:]=\/]|$)/ && !done_class) {
+				if (open_element != "") show("(no heading)")
+				open_element = name
+				depth = 0
+			}
+			if (open_element == "") continue
+			if (name == open_element) depth += closing ? -1 : 1
+			if (depth == 0) {
+				show("(no heading)")
+			} else if (name ~ /^h[1-6]$/ && closing && in_heading) {
+				show(heading)
+			} else if (name ~ /^h[1-6]$/ && !closing) {
+				in_heading = 1
+				heading = text
+			} else if (in_heading) {
+				heading = heading text
+			}
+		}
+		if (open_element != "") show("(no heading)")
+	}' "$SFY_HOME/canvas.html") || return 1
+	printf '%s\n' "$found" | jq -Rr "$CLEAN clean"
+}
+
+waiting_part() {
+	canvas=$SFY_HOME/canvas.html
+	[ -e "$canvas" ] || [ -L "$canvas" ] || return 0
+	if [ -f "$canvas" ] && [ -r "$canvas" ]; then
+		lines=$(questions) || lines='cannot read canvas.html: reading it failed'
+	else
+		lines='cannot read canvas.html: it is not a readable file'
+	fi
+	part 'Waits for the operator' "$lines"
+	echo
+}
+
+# tasks_part prints the tasks of status.json that are blocked, approved, in
+# review or working, in that order, and the number of queued tasks.
+tasks_part() {
+	status=$SFY_HOME/status.json
+	if [ ! -f "$status" ] || [ ! -r "$status" ]; then
+		part 'Tasks' 'cannot read status.json: it is not a readable file'
+		return
+	fi
+	# The first line of summary is the number of queued tasks.
+	summary=$(jq -r "$CLEAN"'
+		def rank:
+			if .wait.kind == "blocked" or .wait.kind == "escalated" or .state == "escalated" then 0
+			elif .state == "approved" or .state == "held" then 1
+			elif .state == "review" then 2
+			elif .state == "working" or .state == "feedback" then 3
+			else null end;
+		if .version != 1 then error("version") else .tasks end
+		| ([.[] | select(.state == "queued")] | length),
+			([.[] | select(rank != null)] | sort_by(rank)[] | "- \(.id | clean) \(.label | clean): \(.title | clean)")
+		' "$status" 2>/dev/null) && [ -n "$summary" ] || {
+		# jq succeeds with no output on an empty file.
+		part 'Tasks' 'cannot read status.json: it is not a status file of version 1'
+		return
+	}
+	# Local time, as in the labels of blocked tasks.
+	changed=$(date -r "$status" '+%Y-%m-%d %H:%M %Z')
+	# sfy features names the running sfy process of the factory, or null.
+	running=$(sfy features --json 2>/dev/null |
+		jq -r 'if .version != 1 then error("version") elif .process then "yes" else "no" end' 2>/dev/null)
+	case $running in
+	yes) title="Tasks (state of $changed)" ;;
+	no) title="Tasks (sfy does not run, state of $changed)" ;;
+	*) title="Tasks (cannot tell whether sfy runs, state of $changed)" ;;
+	esac
+	part "$title" "$(printf '%s\n' "$summary" | sed 1d)"
+	echo "$(printf '%s\n' "$summary" | sed -n 1p) queued"
+}
+
+versions_part() {
+	if out=$(sfy --version 2>/dev/null); then
+		line="- sfy: $(printf '%s\n' "$out" | sed -n 1p | jq -Rr "$CLEAN clean")"
+	else
+		line='- sfy: cannot read its version: sfy --version failed'
+	fi
+	part 'Versions' "$line"
+}
+
+[ $# -eq 0 ] || die $EX_USAGE "usage: lagom-status"
+[ -n "${SFY_HOME:-}" ] || die $EX_USAGE "SFY_HOME is not set"
+[ -d "$SFY_HOME" ] || die $EX_USAGE "no folder $SFY_HOME"
+
+waiting_part
+tasks_part
+echo
+versions_part

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks the lagom defaults: every link resolves, every link into shared/
 # reaches its file, each shared rule sits in one file, the worker and reviewer
-# prompts name the merge-risk section, no file uses a name that sfy dropped, and the lead may run the gh commands
-# of the pull request flow except gh pr merge.
+# prompts name the merge-risk section, no file uses a name that sfy dropped, the lead may run the gh commands
+# of the pull request flow except gh pr merge, and the lead is told to run lagom-status and may run it.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -106,7 +106,8 @@ for kind in worker reviewer; do
 done
 
 lead_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.lead]") } in_rules' "$repo/defaults/config.toml")
-printf '%s\n' "$lead_rules" | grep -Fxq 'allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)"]' || fail "[session_rules.lead] in defaults/config.toml does not allow exactly the gh pr list, view, checks and update-branch commands"
+printf '%s\n' "$lead_rules" | grep -Fxq 'allow = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr update-branch *)", "Bash(lagom-status)"]' || fail "[session_rules.lead] in defaults/config.toml does not allow exactly the gh pr list, view, checks and update-branch commands and lagom-status"
+grep -qF 'lagom-status' "$prompts/lead.d/status.md" || fail "lead.d/status.md does not name lagom-status"
 
 worker_rules=$(awk '/^\[/ { in_rules = ($0 == "[session_rules.worker]") } in_rules' "$repo/defaults/config.toml")
 printf '%s\n' "$worker_rules" | grep -Fxq 'allow = ["Bash(git fetch origin)", "Bash(gh pr list --head *)", "Bash(gh pr create --title * --body-file pr-body.md)"]' || fail "[session_rules.worker] in defaults/config.toml does not allow exactly git fetch origin, gh pr list --head and gh pr create"
