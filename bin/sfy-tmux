@@ -4,6 +4,7 @@
 #
 # Usage:
 #   sfy-tmux capture --prefix P NAME
+#   sfy-tmux keys --prefix P NAME KEY...
 #   sfy-tmux enter --prefix P NAME
 #   sfy-tmux panes --prefix P NAME...
 #
@@ -36,7 +37,7 @@
 EX_USAGE=64
 
 usage() {
-	echo "usage: sfy-tmux capture --prefix P NAME | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT | paste --name S TEXT" >&2
+	echo "usage: sfy-tmux capture --prefix P NAME | keys --prefix P NAME KEY... | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT | paste --name S TEXT" >&2
 	exit $EX_USAGE
 }
 
@@ -135,6 +136,12 @@ case $cmd in
 capture)
 	[ $# -eq 1 ] || usage
 	tmux capture-pane -p -J -t "=$(session "$1"):"
+	;;
+keys)
+	[ $# -ge 2 ] || usage
+	name=$(session "$1")
+	shift
+	named_pane keys --name "$name" "$@"
 	;;
 enter)
 	[ $# -eq 1 ] || usage
