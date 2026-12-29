@@ -8,6 +8,7 @@
 #   lagom-trust accept AGENT FOLDER [--multiplexer rex|tmux]
 #   lagom-trust sync [--config FILE]
 #   lagom-trust add REPO [--config FILE]
+#   lagom-trust check FOLDER [--config FILE]
 #   lagom-trust detect < SCREEN
 #
 # pending lists each worker or reviewer whose pane shows the trust dialog.
@@ -15,6 +16,7 @@
 # for FOLDER shows, with the cursor on the yes option. On "No, exit" it first
 # sends one down key. It refuses to run for an agent.
 # sync and add mark folders as trusted in Claude Code's config file.
+# check reads that file and says whether Claude Code trusts FOLDER.
 # detect reads a captured screen and prints the folder in its trust dialog.
 
 # Resolve this script's own path through links to find the adapters in the
@@ -31,9 +33,10 @@ done
 bin=$(cd "$(dirname "$self")" && pwd)
 
 # Exit codes. The README lists them for callers.
-EX_REFUSED=1 # accept: the dialog is gone, differs or has the cursor elsewhere. sync, add: config error.
+EX_REFUSED=1 # accept: the dialog is gone, differs or has the cursor elsewhere. sync, add, check: config or folder error.
 EX_UNKNOWN=2 # accept: AGENT is no worker or reviewer of this factory.
 EX_PANE=3    # the multiplexer failed, or the agent's pane is missing.
+EX_UNTRUSTED=5 # check: Claude Code does not trust the folder.
 EX_USAGE=64
 
 die() {
@@ -44,24 +47,24 @@ die() {
 }
 
 usage() {
-	echo "usage: lagom-trust pending [--json] [--multiplexer rex|tmux] | accept AGENT FOLDER [--multiplexer rex|tmux] | sync [--config FILE] | add REPO [--config FILE] | detect" >&2
+	echo "usage: lagom-trust pending [--json] [--multiplexer rex|tmux] | accept AGENT FOLDER [--multiplexer rex|tmux] | sync [--config FILE] | add REPO [--config FILE] | check FOLDER [--config FILE] | detect" >&2
 	exit $EX_USAGE
 }
 
 # detect reads a screen on stdin. When the last 40 lines hold a trust dialog, it
 # prints the folder. A dialog that scrolled out of those lines does not count.
-# The dialog has three known wordings:
+# The dialog has these known wordings:
 # - "Do you trust the files in this folder?"
 # - "Accessing workspace:"
-# - "Trust this repository?"
+# - "Trust this repository?" or "Trust this folder?"
 # Each shows the folder between the question and the options. Box characters
 # around it are removed.
 #
-# It returns 0 with the cursor on yes, or 4 for yes in a "Trust this repository?"
-# dialog. accept sends Enter only then. It returns 3
-# for a "Trust this repository?" dialog with the cursor on "No, exit", where
-# Enter would end the agent. It returns 1 without a dialog. The other two
-# wordings with the cursor off yes count as no dialog.
+# It returns 0 with the cursor on yes, or 4 for yes in a "Trust this ...?"
+# dialog. accept sends Enter only after 0 or 4. It returns 3 for a
+# "Trust this ...?" dialog with the cursor on "No, exit", where Enter would end
+# the agent. It returns 1 without a dialog. The other two wordings with the
+# cursor off yes count as no dialog.
 detect() {
 	awk '
 	{ line[NR] = $0 }
@@ -78,11 +81,11 @@ detect() {
 				if (head == 0) head = i
 			}
 			if (head && line[i] ~ /❯[[:space:]]*1\.[[:space:]]*Yes/) { opt = i; break }
-			if (line[i] ~ /Trust this repository\?/) { repo = i; no = 0 }
-			if (repo && line[i] ~ /❯[[:space:]]*No, exit/) no = 1
-			if (repo && line[i] ~ /Yes, I trust this repository/) {
+			if (line[i] ~ /Trust this (repository|folder)\?/) { ask = i; no = 0 }
+			if (ask && line[i] ~ /❯[[:space:]]*No, exit/) no = 1
+			if (ask && line[i] ~ /Yes, I trust this (repository|folder)/) {
 				yes = (line[i] ~ /❯[[:space:]]*Yes/)
-				if (yes || no) { opt = i; head = repo; wrap = 1; rc = yes ? 4 : 3; break }
+				if (yes || no) { opt = i; head = ask; wrap = 1; rc = yes ? 4 : 3; break }
 			}
 		}
 		if (!opt) exit 1
@@ -97,8 +100,8 @@ detect() {
 				continue
 			}
 			# The terminal wraps a long path inside the word, so the parts
-			# join without a space.
-			if (!wrap || line[i] !~ /^[[:space:]]*(│|\|)/ || s ~ /^Opened from /) break
+			# join without a space. A blank line ends the path.
+			if (!wrap || s == "" || s ~ /^Opened from /) break
 			folder = folder s
 		}
 		if (folder == "") exit 1
@@ -555,6 +558,40 @@ add() {
 	mark "$root"
 }
 
+check() {
+	[ $# -ge 1 ] || usage
+	folder=$1
+	shift
+	config_flag "$@"
+	[ -d "$folder" ] || die $EX_REFUSED "no folder $folder"
+	command -v jq >/dev/null 2>&1 || die $EX_REFUSED "jq not found; install it"
+	root=$(repo_root "$folder") || exit $EX_REFUSED
+	json='{}'
+	if [ -e "$cfg" ]; then
+		json=$(cat "$cfg" 2>/dev/null) || die $EX_REFUSED "cannot read $cfg"
+	fi
+	# A mark on a parent folder covers a folder outside git, never a repo.
+	set -- "$root"
+	if ! safe_git "$root" rev-parse --git-dir >/dev/null 2>&1; then
+		parent=$root
+		while [ "$parent" != / ]; do
+			parent=$(dirname "$parent")
+			set -- "$@" "$parent"
+		done
+	fi
+	printf '%s\n' "$json" |
+		jq -e '. as $c | any($ARGS.positional[]; $c.projects[.].hasTrustDialogAccepted == true)' \
+			--args "$@" >/dev/null 2>&1
+	case $? in
+	0) echo "trusted: $root" ;;
+	1)
+		echo "not trusted: $root"
+		exit $EX_UNTRUSTED
+		;;
+	*) die $EX_REFUSED "$cfg is not valid JSON" ;;
+	esac
+}
+
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
@@ -563,6 +600,7 @@ pending) pending "$@" ;;
 accept) accept "$@" ;;
 sync) sync "$@" ;;
 add) add "$@" ;;
+check) check "$@" ;;
 detect)
 	[ $# -eq 0 ] || usage
 	# The command succeeds for each dialog that it prints.
