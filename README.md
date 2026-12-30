@@ -23,48 +23,27 @@ Do these steps in order.
 
 1. Install git, `gh`, `jq`, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat`. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
 2. Install sfy 0.39.0 or newer. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
-3. Clone lagom-factory. Keep the folder, because your factories and the installed commands read it. Run every later command of this list from that folder.
+3. Clone lagom-factory and run its installer. Keep the folder, because your factories and the installed commands read it. Run every later command of this list from that folder.
 
    ```sh
    git clone https://github.com/JacobJNilsson/lagom-factory.git ~/lagom-factory
    cd ~/lagom-factory
+   ./install.sh --with
    ```
 
-4. Make `~/.sfy` writable only by you. sfy skips a `~/.sfy` that others can write, and then ignores the templates in `~/.sfy/config.d`.
+   The script links the commands into `~/.local/bin` and makes each new factory read `defaults/`. For that, it writes a `with` line at the top of `~/.sfy/config.toml`. If the file has a `with` list without the folder, the script keeps the list and tells you which folder to add. With Rex, run `./install.sh --rex --with`, which also links the Rex templates into `~/.sfy/config.d`. [Install](#install) lists what the script changes.
 
-   ```sh
-   mkdir -p ~/.sfy
-   chmod go-w ~/.sfy
-   ```
-
-   Then add this line to `~/.sfy/config.toml`. Create the file if it does not exist.
-
-   ```toml
-   with = ["~/lagom-factory/defaults"]
-   ```
-
-   Put the line above the first table header, such as `[models]`. Below a header, the key belongs to that table, and sfy then fails to load the file. If the file has a `with` key already, add the folder to its list.
-
-   Only you may write to the `defaults` folder, or sfy refuses it. A clone that you make under umask 002 is writable by your group, so run:
-
-   ```sh
-   chmod go-w ~/lagom-factory/defaults
-   ```
-
-5. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
-6. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
-7. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `sfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
-8. Run the machine setup, link the scripts into `~/.local/bin`, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
+4. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
+5. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
+6. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `sfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
+7. Run the machine setup, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
 
    ```sh
    machine/install.sh
-   ./install.sh
    machine/install.sh --check
    ```
 
    If your GitHub login can read agent-workflow, run `machine/install.sh --clone-skills` to get its skills. Without the skills, ignore the `skipped:` lines about them, because `--check` does not test for skills.
-
-   With Rex, run `./install.sh --rex` instead of `./install.sh`. It also links the Rex templates into `~/.sfy/config.d`. Running the script twice changes nothing.
 
    On Linux with systemd, add `--slice` to `machine/install.sh` to put agents in a low-priority CPU slice. It needs systemd 254 or newer and a user bus (`loginctl enable-linger`).
 
@@ -453,7 +432,15 @@ Follow [Getting started](#getting-started) for the order.
 
 The links and the `bases` files use absolute paths. After a move of the clone, change the folder in the `with` line, and delete the old line from each `~/.sfy/factories/*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex. In the folder of each lagom factory, run `sfy up --with <clone>/defaults`, then `sfy restart`.
 
-`install.sh` links `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust`, `bin/lagom-lead` and `bin/lagom-status` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It writes no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. It prints the `with` line for you to add. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust`, `bin/lagom-lead` and `bin/lagom-status` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It writes no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. Without `--with`, it writes no `config.toml` and prints the `with` line for you to add. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after the flags. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+
+With `--with`, the script writes the `with` line itself, with the absolute path of `defaults/`, as the first line of `~/.sfy/config.toml`. It creates the file with mode 0600 when there is none. It removes group and other write access from `~/.sfy` and from the file, because sfy skips a `~/.sfy` that others can write. A `with` list that names the folder stays as it is. After a write, the script runs `sfy config`. When that fails, the script puts the old file back.
+
+| Command | Exit code |
+| --- | --- |
+| `./install.sh --with` | 0: the `with` list names the folder. 3: the file has a `with` list without it, so add the folder to the list. 4: `sfy config` failed after the write, and the file is as before. |
+| `./install.sh --with --check` | Writes nothing and prints one line. 0: `with: listed`. 5: `with: absent`, so `--with` would write the line. 3: `with: own-list`. |
+| `./install.sh --without` | 0: done, see [Remove lfy](#remove-lfy). 4: `sfy config` failed after the write, and the file is as before. |
 
 ## Set up a machine
 
@@ -596,6 +583,36 @@ A `git pull` does not change the installed helper. Run the first command again a
 ## Factories made by lfy
 
 `lfy` is the older name of lagom-factory and of its command `bin/lfy`, which runs sfy with these defaults. `install.sh` keeps that link where `~/.local/bin/lfy` exists. Factories that it made need no change, because plain `sfy` in their folder finds them when the folder has no other factory.
+
+## Remove lfy
+
+You can remove lagom-factory's settings at two levels. The clone and the command links stay after both, so `lagom-lead`, `lagom-trust` and `lagom-status` still work.
+
+### Stop using the defaults for new factories
+
+Run this in the clone:
+
+```sh
+./install.sh --without
+```
+
+The script removes `~/.local/bin/lfy` when it links into this clone. It removes the `with` line only when it is exactly the line that `--with` wrote, with the absolute path of this clone. It keeps any other `with` line and names it. Remove the folder from such a line by hand. Factories that exist keep their settings.
+
+### Take the defaults from factories that exist
+
+Do these steps in order.
+
+1. Run `./install.sh --without`, as above. `lfy` adds `defaults/` to a factory again each time it starts, restarts or registers the factory.
+2. Delete the line with the clone's `defaults/` from each `~/.sfy/factories/*/bases`.
+3. Restart each factory by its name:
+
+   ```sh
+   SFY_HOME=~/.sfy/factories/<name> sfy restart
+   ```
+
+   Do not use `lfy restart`. Plain `sfy restart` in a working folder can pick another factory.
+
+A factory keeps its name. Keep the clone until no `bases` file lists it, because sfy fails to load a factory that lists a missing folder.
 
 ## License
 
