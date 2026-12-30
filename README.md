@@ -362,13 +362,15 @@ Run `sh test/trust.sh` to test the commands. It runs the detector on the screens
 
 ## lagom-lead
 
-`bin/lagom-lead` gives an outside program the screen of the lead's pane, or of the pane of an agent of a task, and lets it type there. It also finds the agents that wait at a question. So only lagom-factory knows where a pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command except `question` needs `SFY_HOME` and takes `--multiplexer rex|tmux`. Without that flag, `lagom-lead` asks `sfy config --json`, then uses rex.
+`bin/lagom-lead` gives an outside program the screen of the lead's pane, or of the pane of an agent of a task, and lets it type there. It also finds the agents that wait at a question. So only lagom-factory knows where a pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command except `question` and [`login`](#log-in-without-a-factory) needs `SFY_HOME` and takes `--multiplexer rex|tmux`. Without that flag, `lagom-lead` asks `sfy config --json`, then uses rex.
 
 The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that file exists. Otherwise it is `<session_prefix>lead`, with the prefix from `sfy config --json`. With Rex, the lead's window is named after the folder of `SFY_HOME`. `lagom-lead` reaches the pane through `sfy-rex` or `sfy-tmux`.
 
 `capture`, `keys`, `type` and `paste` take `--agent NAME` right after the command name, such as `lagom-lead keys --agent worker-t3 enter`. It then acts on the pane of that agent and not on the lead's. `NAME` must be a worker, a reviewer or a planner that a task lists in `<sfy_home>/status.json`, so the sfy process and archived tasks are out of reach. The command needs the prefix from `sfy config --json`. With Rex, the pane of `worker-t3` in the factory `acme` is in the window `t3-acme` of `tasks`. The pane of `review-t3-1` is in `t3-acme-review`, and the pane of `planner-t3` is in `t3-acme-planner`. With tmux, the pane is the active pane of the session `<prefix><agent>`.
 
 A person answers an agent's terminal, not an agent. `keys`, `type` and `paste` with `--agent` refuse with `a person answers an agent's terminal, not an agent` when `SFY_AGENT` is set, and sfy sets it in every session of an agent. This guards against a habit and is no lock, because an agent can unset the variable.
+
+Only a person [logs in](#log-in-without-a-factory), not an agent. `login start`, `login keys`, `login type` and `login paste` refuse with `a person logs in, not an agent` when `SFY_AGENT` is set. `login capture` does not refuse an agent, but an agent must not read the screen of a login either, because it can show a one-time code.
 
 - `lagom-lead capture [--lines N]` prints the last `N` lines of the pane as plain text. `N` is 200 by default and at most 2000.
 - `lagom-lead keys KEY...` presses at most 16 keys: `enter`, `escape`, `tab`, `shift+tab`, `up`, `down`, `left`, `right`, `backspace`, `pageup`, `pagedown` or `ctrl+c`.
@@ -390,13 +392,27 @@ A person answers an agent's terminal, not an agent. `keys`, `type` and `paste` w
 
 One `questions` call lists the panes once. Then it captures only the named agents that have a pane, so an agent that ended costs no capture call. A capture that fails counts as no question. So does a factory without a prefix from `sfy config --json`, because no pane is in reach.
 
+### Log in without a factory
+
+`lagom-lead login` runs a login pane, where a person logs in to an agent program on a machine that may have no factory yet. It needs no `SFY_HOME`, `sfy` or `jq`, and it uses tmux only. The pane is the tmux session `sfy-web-login-<harness>`. `<harness>` names the agent program: a lower-case letter and then at most 31 lower-case letters, digits or hyphens.
+
+- `lagom-lead login start <harness> -- <word>...` runs the words in a new session, in your home folder and without the `SFY_*` variables. Each word arrives as you give it, and no shell reads it. It refuses when the session of that name runs.
+- `lagom-lead login capture <harness> [--lines N]`, `login keys <harness> KEY...`, `login type <harness> TEXT` and `login paste <harness> TEXT` work as the commands above do, with the same limits and checks.
+- `lagom-lead login state <harness>` exits 0 while the session runs and 3 when it does not.
+- `lagom-lead login stop <harness>` ends the session. It exits 0 also when no session runs.
+
+When the words end, the session ends and you can no longer capture its screen. No `login` command writes the screen or the text to a log or a file.
+
+### Exit codes
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done. `questions` exits 0 also when no agent waits. |
-| 1 | Refused: an agent called `keys`, `type` or `paste` with `--agent`. For `question`: the screen shows no question. |
+| 1 | Refused: an agent called `keys`, `type` or `paste` with `--agent`, or `login start`, `login keys`, `login type` or `login paste`. Also when `login start` finds the session running. For `question`: the screen shows no question. |
 | 2 | Refused: no task lists the agent of `--agent`. |
-| 3 | The multiplexer failed, the pane is missing, or `--agent` has no prefix from `sfy config --json`. |
+| 3 | The multiplexer failed, the pane is missing, or `--agent` has no prefix from `sfy config --json`. For `login state`: the session does not run. |
 | 64 | Usage error, a refused argument, or `SFY_HOME` is not set or not a folder. |
+| 69 | `login` found no tmux. |
 
 Run `sh test/lead.sh` to test the command against a fake `rex`, a fake `tmux` and a fake `sfy`.
 

@@ -2,14 +2,17 @@
 # Tests bin/lagom-lead against the real sfy-rex and sfy-tmux with a fake rex, a
 # fake tmux and a fake sfy that prints a fixed sfy config --json. The factory
 # folder is named app, so the lead without an address is the window app of leads.
-# The fake tmux records each call and the text that load-buffer reads.
+# The fake tmux records each call and the text that load-buffer reads. A session
+# exists while $SESSIONS holds a file of its name. new-session runs the command of
+# the pane, writes what it prints to $PANE_OUT and records only the arguments
+# before the command.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../bin/lagom-lead
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-mkdir -p "$tmp/bin" "$tmp/app/sessions/lead" "$tmp/panes/leads"
+mkdir -p "$tmp/bin" "$tmp/app/sessions/lead" "$tmp/panes/leads" "$tmp/sessions"
 cat >"$tmp/panes/leads/app" <<'JSON'
 {"blocks":[{"block_id":"block:aaaa","label":"app","placement":"placed"}]}
 JSON
@@ -19,8 +22,20 @@ echo '{"version":1,"factory":{"session_prefix":"app-"},"settings":{"multiplexer"
 SFY
 cat >"$tmp/bin/tmux" <<'TMUX_FAKE'
 #!/bin/sh
+if [ "$1" = new-session ]; then
+  echo "tmux $1 $2 $3 $4 $5 $6" >>"$CALLS"
+  : >"$SESSIONS/$4"
+  shift 6
+  "$@" >"$PANE_OUT"
+  exit 0
+fi
 echo "tmux $*" >>"$CALLS"
-[ "$1" != load-buffer ] || { cat && echo; } >>"$CALLS"
+case $1 in
+load-buffer) { cat && echo; } >>"$CALLS" ;;
+has-session) [ -f "$SESSIONS/${3#=}" ] ;;
+kill-session) rm "$SESSIONS/${3#=}" 2>/dev/null ;;
+capture-pane) echo 'Open this link' ;;
+esac
 TMUX_FAKE
 chmod +x "$tmp/bin/sfy" "$tmp/bin/tmux"
 
@@ -35,10 +50,11 @@ check() {
   rc=0
   if [ -n "${NO_HOME:-}" ]; then
     env -u SFY_HOME PATH="$tmp/bin:$here/fake:$PATH" CALLS="$tmp/calls" PANES="$tmp/panes" \
-      sh "$script" "$@" >/dev/null 2>&1 || rc=$?
+      SESSIONS="$tmp/sessions" PANE_OUT="$tmp/pane" sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
   else
     SFY_HOME="$tmp/app" PATH="$tmp/bin:$here/fake:$PATH" CALLS="$tmp/calls" PANES="$tmp/panes" \
-      CAPTURE_OUT="${CAPTURE_OUT:-one}" sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
+      SESSIONS="$tmp/sessions" PANE_OUT="$tmp/pane" CAPTURE_OUT="${CAPTURE_OUT:-one}" \
+      sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
   fi
   # A tmux buffer name ends with a process id.
   calls=$(sed 's/lagom-paste-[0-9]*/lagom-paste-PID/g' "$tmp/calls")
@@ -176,5 +192,73 @@ screen "a footer above the last 12 lines is no question" 1 <"$tmp/screen"
 
 NO_HOME=1
 check "a missing SFY_HOME exits 64" 64 "" capture
+
+# The login pane. Every row runs with SFY_HOME unset.
+s=sfy-web-login-claude
+has="tmux has-session -t =$s"
+new="tmux new-session -d -s $s -c $HOME"
+check "login start runs without SFY_HOME" 0 "$has
+$new" login start claude -- true
+check "login start refuses a second session" 1 "$has" login start claude -- true
+check "login state of a running session" 0 "$has" login state claude
+check "login capture reads the session" 0 "tmux capture-pane -p -J -t =$s: -S -200" login capture claude
+printed "login capture prints the screen" 'Open this link'
+check "login keys presses the keys" 0 "tmux send-keys -t =$s: Enter Escape" login keys claude enter escape
+check "login type types the text" 0 "tmux send-keys -t =$s: -l -- a code" login type claude 'a code'
+check "login paste pastes the text" 0 "tmux load-buffer -b lagom-paste-PID -
+$lines
+tmux paste-buffer -p -r -d -b lagom-paste-PID -t =$s:" login paste claude "$lines"
+rm "$tmp/sessions/$s"
+check "login state after the words ended exits 3" 3 "$has" login state claude
+check "login start after the end" 0 "$has
+$new" login start claude -- true
+check "login stop ends the session" 0 "tmux kill-session -t =$s" login stop claude
+check "login state after stop exits 3" 3 "$has" login state claude
+check "login stop without a session" 0 "tmux kill-session -t =$s
+$has" login stop claude
+
+check "login refuses a name with a capital" 64 "" login start Claude -- true
+check "login refuses a name that starts with a digit" 64 "" login state 1a
+check "login refuses a name with a slash" 64 "" login stop a/b
+check "login refuses a name of 33 characters" 64 "" login state abcdefghijklmnopqrstuvwxyz0123456
+check "login start needs words" 64 "" login start claude --
+check "login keys refuses a key outside the list" 64 "" login keys claude F13
+check "login type refuses a newline" 64 "" login type claude "$lines"
+check "login paste refuses ESC" 64 "" login paste claude "$esc"
+
+export SFY_AGENT=worker-t1
+check "login start refuses an agent" 1 "" login start claude -- true
+check "login keys refuses an agent" 1 "" login keys claude enter
+check "login type refuses an agent" 1 "" login type claude 'a code'
+check "login paste refuses an agent" 1 "" login paste claude 'a code'
+unset SFY_AGENT
+
+# The fake runs the command of the pane, but takes no ; from an argument as tmux
+# does. So the word that ends in ; shows the backslash that tmux removes.
+NO_HOME=
+export SFY_TASK=t1
+# shellcheck disable=SC2016
+check "login start runs the words" 0 "$has
+$new" login start claude -- sh -c 'printf "<%s>\n" "$@"; env | grep "^SFY_" || :' sh 'a b;"c' 'x;'
+unset SFY_TASK
+if [ "$(cat "$tmp/pane")" = '<a b;"c>
+<x\;>' ]; then
+  echo 'ok   each word arrives by itself, in a pane without SFY_ variables'
+else
+  echo "FAIL the pane printed '$(cat "$tmp/pane")'"
+  fail=1
+fi
+
+# A PATH with only what the script needs before it looks for tmux.
+mkdir "$tmp/notmux"
+ln -s "$(command -v dirname)" "$tmp/notmux/dirname"
+rc=0
+PATH="$tmp/notmux" /bin/sh "$script" login state claude >"$tmp/out" 2>&1 || rc=$?
+if [ "$rc" = 69 ] && [ "$(cat "$tmp/out")" = "lagom-lead: tmux not found" ]; then
+  echo "ok   login without tmux exits 69 with one line"
+else
+  echo "FAIL login without tmux: rc=$rc output '$(cat "$tmp/out")'"
+  fail=1
+fi
 
 exit $fail
