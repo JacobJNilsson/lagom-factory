@@ -62,6 +62,7 @@ check "capture adds the prefix" 0 "screen of lfy-app-worker-t1" "$cap" capture -
 check "capture keeps a name with the prefix" 0 "screen of lfy-app-worker-t1" "$cap" capture --prefix lfy-app- lfy-app-worker-t1
 check "capture with an empty prefix names the bare session" 0 "screen of worker-t2" "tmux capture-pane -p -J -t =worker-t2:" capture --prefix "" worker-t2
 check "capture of a missing session fails" 1 "" "tmux capture-pane -p -J -t =lfy-app-worker-t9:" capture --prefix lfy-app- worker-t9
+check "capture --prefix --lines asks tmux for the scrollback" 0 "screen of lfy-app-worker-t1" "$cap -S -30" capture --prefix lfy-app- --lines 30 worker-t1
 check "enter presses Enter in the session" 0 "" "tmux send-keys -t =lfy-app-worker-t1: Enter" enter --prefix lfy-app- worker-t1
 check "enter in a missing session fails" 1 "" "tmux send-keys -t =lfy-app-worker-t9: Enter" enter --prefix lfy-app- worker-t9
 check "keys presses keys in the session" 0 "" "tmux send-keys -t =lfy-app-worker-t1: Down" keys --prefix lfy-app- worker-t1 down

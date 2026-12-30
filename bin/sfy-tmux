@@ -1,10 +1,12 @@
 #!/bin/sh
-# The tmux adapter of lagom-trust, which is its only caller. bin/sfy-rex is the
-# other adapter, and both take the same commands.
+# The tmux adapter of lagom-trust and lagom-lead. bin/sfy-rex is the other
+# adapter, and both take these --prefix commands.
 #
 # Usage:
-#   sfy-tmux capture --prefix P NAME
+#   sfy-tmux capture --prefix P [--lines N] NAME
 #   sfy-tmux keys --prefix P NAME KEY...
+#   sfy-tmux type --prefix P NAME TEXT
+#   sfy-tmux paste --prefix P NAME TEXT
 #   sfy-tmux enter --prefix P NAME
 #   sfy-tmux panes --prefix P NAME...
 #
@@ -14,7 +16,8 @@
 #
 # capture prints the screen of NAME's pane, with soft-wrapped lines joined, so a
 # long folder stays on one line. enter presses Enter in it. Both exit 1 when
-# tmux fails, for example because the session does not exist. panes prints
+# tmux fails, for example because the session does not exist. keys, type, paste
+# and capture --lines act as their --name forms below. panes prints
 # each NAME that has a session, one per line. It prints nothing and exits 0
 # when tmux has no server. Anything else prints the usage and exits 64.
 #
@@ -37,7 +40,7 @@
 EX_USAGE=64
 
 usage() {
-	echo "usage: sfy-tmux capture --prefix P NAME | keys --prefix P NAME KEY... | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT | paste --name S TEXT" >&2
+	echo "usage: sfy-tmux capture --prefix P [--lines N] NAME | keys --prefix P NAME KEY... | type --prefix P NAME TEXT | paste --prefix P NAME TEXT | enter --prefix P NAME | panes --prefix P NAME... | capture --name S [--lines N] | keys --name S KEY... | type --name S TEXT | paste --name S TEXT" >&2
 	exit $EX_USAGE
 }
 
@@ -134,14 +137,18 @@ cmd=$1 prefix=$3
 shift 3
 case $cmd in
 capture)
-	[ $# -eq 1 ] || usage
-	tmux capture-pane -p -J -t "=$(session "$1"):"
+	if [ $# -eq 3 ] && [ "$1" = --lines ]; then
+		named_pane capture --name "$(session "$3")" --lines "$2"
+	else
+		[ $# -eq 1 ] || usage
+		tmux capture-pane -p -J -t "=$(session "$1"):"
+	fi
 	;;
-keys)
+keys | type | paste)
 	[ $# -ge 2 ] || usage
 	name=$(session "$1")
 	shift
-	named_pane keys --name "$name" "$@"
+	named_pane "$cmd" --name "$name" "$@"
 	;;
 enter)
 	[ $# -eq 1 ] || usage

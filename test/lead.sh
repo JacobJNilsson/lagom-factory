@@ -83,6 +83,30 @@ check "paste refuses a carriage return" 64 "" paste "$(printf 'a\rb')"
 check "paste refuses an empty text" 64 "" paste ""
 check "paste refuses 4097 bytes" 64 "" paste "$long"
 
+# An agent's pane. status.json lists the agents of task t3.
+cat >"$tmp/app/status.json" <<'JSON'
+{"version":1,"tasks":[{"id":"t3","agents":["worker-t3","review-t3-1"]}]}
+JSON
+mkdir "$tmp/panes/tasks"
+echo '{"blocks":[{"block_id":"block:bbbb","label":"t3-app","placement":"placed"}]}' >"$tmp/panes/tasks/t3-app"
+echo '{"blocks":[{"block_id":"block:cccc","label":"t3-app-review","placement":"placed"}]}' >"$tmp/panes/tasks/t3-app-review"
+# A test run by an agent inherits SFY_AGENT.
+unset SFY_AGENT
+
+check "keys --agent presses Enter in the reviewer's window" 0 "--autostart=false block ls -s tasks -w t3-app-review --json
+--autostart=false send-key -b block:cccc enter" keys --agent review-t3-1 enter
+check "type --agent types into the tmux session of the agent" 0 "tmux send-keys -t =app-worker-t3: -l -- hello" \
+  type --agent worker-t3 --multiplexer tmux hello
+check "an agent that no task lists exits 2" 2 "" keys --agent worker-t9 enter
+
+export SFY_AGENT=worker-t1
+check "capture --agent reads the worker's window, also for an agent" 0 "--autostart=false block ls -s tasks -w t3-app --json
+--autostart=false capture -s tasks -b block:bbbb --unwrap --trim" capture --agent worker-t3 --lines 30
+check "keys --agent refuses an agent" 1 "" keys --agent worker-t3 enter
+check "type --agent refuses an agent" 1 "" type --agent worker-t3 hello
+check "paste --agent refuses an agent" 1 "" paste --agent worker-t3 hello
+unset SFY_AGENT
+
 NO_HOME=1
 check "a missing SFY_HOME exits 64" 64 "" capture
 
