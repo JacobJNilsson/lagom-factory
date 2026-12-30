@@ -1,13 +1,17 @@
 #!/bin/sh
-# Captures the lead's pane of the factory in SFY_HOME and types into it, so an
-# outside program never needs to know where the pane lives. The README
-# documents the limits and exit codes for callers.
+# Captures the pane of the lead, or of an agent of a task, of the factory in
+# SFY_HOME and types into it, so an outside program never needs to know where a
+# pane lives. The README documents the limits and exit codes for callers.
 #
 # Usage:
-#   lagom-lead capture [--lines N] [--multiplexer rex|tmux]
-#   lagom-lead keys [--multiplexer rex|tmux] KEY...
-#   lagom-lead type [--multiplexer rex|tmux] TEXT
-#   lagom-lead paste [--multiplexer rex|tmux] TEXT
+#   lagom-lead capture [--agent NAME] [--lines N] [--multiplexer rex|tmux]
+#   lagom-lead keys [--agent NAME] [--multiplexer rex|tmux] KEY...
+#   lagom-lead type [--agent NAME] [--multiplexer rex|tmux] TEXT
+#   lagom-lead paste [--agent NAME] [--multiplexer rex|tmux] TEXT
+#
+# Without --agent, a command acts on the lead's pane. NAME is a worker, reviewer
+# or planner that a task in status.json lists. keys, type and paste refuse
+# --agent when SFY_AGENT is set.
 #
 # capture prints the last N lines (default 200, at most 2000) of the pane as
 # plain text. keys presses at most 16 keys: enter, escape, tab, shift+tab, up,
@@ -35,7 +39,9 @@ LC_ALL=C
 export LC_ALL
 
 # Exit codes. The README lists them for callers.
-EX_PANE=3 # the multiplexer failed, or the lead's pane is missing.
+EX_REFUSED=1 # an agent called keys, type or paste with --agent.
+EX_UNKNOWN=2 # no task lists the agent of --agent.
+EX_PANE=3    # the multiplexer failed, or the pane is missing.
 EX_USAGE=64
 
 DEFAULT_LINES=200
@@ -51,7 +57,7 @@ die() {
 }
 
 usage() {
-	echo "usage: lagom-lead capture [--lines N] [--multiplexer rex|tmux] | keys [--multiplexer rex|tmux] KEY... | type [--multiplexer rex|tmux] TEXT | paste [--multiplexer rex|tmux] TEXT" >&2
+	echo "usage: lagom-lead capture [--agent NAME] [--lines N] [--multiplexer rex|tmux] | keys [--agent NAME] [--multiplexer rex|tmux] KEY... | type [--agent NAME] [--multiplexer rex|tmux] TEXT | paste [--agent NAME] [--multiplexer rex|tmux] TEXT" >&2
 	exit $EX_USAGE
 }
 
@@ -95,6 +101,20 @@ lead_name() {
 	fi
 }
 
+# target finds the pane that adapter acts on. For the lead it sets $lead. For
+# $agent it refuses a name that no task in status.json lists, so a caller never
+# reaches another pane, such as the sfy process.
+target() {
+	if [ -z "$agent" ]; then
+		lead_name
+		return
+	fi
+	jq -e --arg name "$agent" 'if .version == 1 then any(.tasks[].agents[]; . == $name) else error("version") end' \
+		"$SFY_HOME/status.json" >/dev/null 2>&1 ||
+		die $EX_UNKNOWN "no worker, reviewer or planner $agent in $SFY_HOME"
+	[ -n "$prefix_known" ] || die $EX_PANE "no session prefix"
+}
+
 # check_text TEXT [ALLOWED] refuses an empty text, a control character (a
 # newline, a tab and ESC included) and a text over 4 KiB. ALLOWED is a tr set of
 # control characters that the text may hold.
@@ -120,12 +140,21 @@ check_keys() {
 	done
 }
 
-# adapter CMD ARGS... runs CMD of the adapter of the multiplexer on the lead's
-# pane. ARGS come after the pane flags: the lead for Rex, which finds a window
-# or a block address, and the session name for tmux.
+# adapter CMD ARGS... runs CMD of the adapter of the multiplexer on the pane
+# that target found. ARGS come after the pane: the agent's name, else the lead
+# for Rex, which finds a window or a block address, and the session name for
+# tmux.
 adapter() {
 	cmd=$1
 	shift
+	if [ -n "$agent" ]; then
+		case $cmd in
+		capture) set -- --lines "$lines" "$agent" ;;
+		*) set -- "$agent" "$@" ;;
+		esac
+		sh "$bin/sfy-$mux" "$cmd" --prefix "$prefix" "$@" || die $EX_PANE "the multiplexer failed on the pane of $agent"
+		return
+	fi
 	case $mux in
 	rex)
 		# The lead's window in Rex is named after the factory folder.
@@ -178,7 +207,7 @@ capture() {
 	[ ${#lines} -le 4 ] && [ "$lines" -le $MAX_LINES ] || die $EX_USAGE "--lines needs a number from 1 to $MAX_LINES"
 	need_home
 	multiplexer "$muxflag"
-	lead_name
+	target
 	adapter capture
 }
 
@@ -188,7 +217,7 @@ keys() {
 	check_keys "$@"
 	need_home
 	multiplexer "$muxflag"
-	lead_name
+	target
 	adapter keys "$@"
 }
 
@@ -199,7 +228,7 @@ type_text() {
 	check_text "$1"
 	need_home
 	multiplexer "$muxflag"
-	lead_name
+	target
 	adapter type "$1"
 }
 
@@ -210,13 +239,29 @@ paste_text() {
 	check_text "$1" '\n\t'
 	need_home
 	multiplexer "$muxflag"
-	lead_name
+	target
 	adapter paste "$1"
 }
 
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
+# $agent is empty for the lead. A lone --agent stays an argument of the
+# command, so type and paste take it as their text.
+agent=
+if [ $# -ge 2 ] && [ "$1" = --agent ]; then
+	[ -n "$2" ] || usage
+	agent=$2
+	shift 2
+fi
+# A person answers an agent's terminal. sfy sets SFY_AGENT in every session of
+# an agent, so this stops an agent that does it out of habit. An agent can unset
+# the variable.
+case $cmd in
+keys | type | paste)
+	[ -z "$agent" ] || [ -z "${SFY_AGENT+set}" ] || die $EX_REFUSED "a person answers an agent's terminal, not an agent"
+	;;
+esac
 case $cmd in
 capture) capture "$@" ;;
 keys) keys "$@" ;;

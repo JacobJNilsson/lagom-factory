@@ -22,7 +22,7 @@ run() {
   sub=$1
   shift
   case $sub in
-  capture | enter) set -- "$sub" --prefix "$(prefix_of)" "$@" ;;
+  capture | enter | type) set -- "$sub" --prefix "$(prefix_of)" "$@" ;;
   panes) # Every name is a task, so the lead is not a name to give.
     p=$(prefix_of)
     set -- panes --prefix "$p" $(printf '%s\n' "$@" | grep -vx "${p}lead") ;;
@@ -183,11 +183,14 @@ send-key -s acme-agents -w acme-worker-t9 enter" 0 send acme-worker-t9 hello
 BLOCK_OUT=$missing BLOCK_RC=1 run "alive with no window in any place" "$old
 --autostart=false block call -s acme-agents -w acme-worker-t9 process" 1 alive acme-worker-t9
 
-# lagom-trust passes the plain agent name. capture and enter find both places.
+# lagom-trust and lagom-lead pass the plain agent name. capture, enter and type
+# find the agent's window.
 run "capture $w adds the session" "$look
 --autostart=false capture -s tasks -b $id --unwrap --trim" 0 capture worker-t530
 run "enter $w uses its block" "$look
 --autostart=false send-key -b $id enter" 0 enter worker-t530
+run "type $w uses its block" "$look
+--autostart=false send -b $id -- hello" 0 type worker-t530 hello
 run "capture worker-t9 uses the old window" "$old
 --autostart=false capture -s acme-agents -w acme-worker-t9 --unwrap --trim" 0 capture worker-t9
 run "enter worker-t9 uses the old window" "$old

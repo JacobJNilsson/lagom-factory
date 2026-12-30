@@ -340,7 +340,7 @@ Both commands set `projects.<folder>.hasTrustDialogAccepted` to `true` in Claude
 
 A web UI or a script can call these two commands. Both find the agents of the factory in the `agents` of each task in `<sfy_home>/status.json`, which needs `jq`. Archived tasks are not in that file, so their agents are left out. A missing file, or one with another `version` than 1, gives no agents and one line on stderr. The main agent and the sfy process are left out, because their panes are the operator's own. Both read the multiplexer from `--multiplexer rex|tmux`, then from `sfy config --json`, and default to `rex`.
 
-The commands ask an adapter where an agent's pane is, so they keep no rule of their own. `bin/sfy-rex` is the Rex adapter and `bin/sfy-tmux` is the tmux adapter. Both take `capture --prefix P AGENT`, which prints the screen of the pane, `keys --prefix P AGENT KEY...`, which presses keys in it, `enter --prefix P AGENT`, which presses Enter in it, and `panes --prefix P AGENT...`. `lagom-trust` finds both next to the real file of the script, so a `git pull` is enough to get `sfy-tmux`. With Rex, `capture` uses `rex capture --unwrap --trim`. It looks in `tasks` first and then in the old window `<prefix>agents`. It exits 1 when the agent has no pane, and 2 when it cannot tell which pane it is. With tmux, the pane is the active pane of the tmux session `<prefix><agent>`, captured with `tmux capture-pane -p -J`.
+The commands ask an adapter where an agent's pane is, so they keep no rule of their own. `bin/sfy-rex` is the Rex adapter and `bin/sfy-tmux` is the tmux adapter. Both take `capture --prefix P AGENT`, which prints the screen of the pane, `keys --prefix P AGENT KEY...`, which presses keys in it, `type --prefix P AGENT TEXT`, which types a text in it, `paste --prefix P AGENT TEXT`, which pastes a text in it, `enter --prefix P AGENT`, which presses Enter in it, and `panes --prefix P AGENT...`. `lagom-trust` finds both next to the real file of the script, so a `git pull` is enough to get `sfy-tmux`. With Rex, `capture` uses `rex capture --unwrap --trim`. It looks in `tasks` first and then in the old window `<prefix>agents`. It exits 1 when the agent has no pane, and 2 when it cannot tell which pane it is. With tmux, the pane is the active pane of the tmux session `<prefix><agent>`, captured with `tmux capture-pane -p -J`.
 
 The commands treat a pane as showing the dialog when its last 40 lines hold the dialog's question, then a folder line, then the options. The dialog has these known wordings:
 
@@ -383,21 +383,27 @@ Run `sh test/trust.sh` to test the commands. It runs the detector on the screens
 
 ## lagom-lead
 
-`bin/lagom-lead` gives an outside program the screen of the lead's pane and lets it type there, so only lagom-factory knows where the pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command takes `--multiplexer rex|tmux`, and without it `lagom-lead` asks `sfy config --json`, then uses rex.
+`bin/lagom-lead` gives an outside program the screen of the lead's pane, or of the pane of an agent of a task, and lets it type there. So only lagom-factory knows where a pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command takes `--multiplexer rex|tmux`, and without it `lagom-lead` asks `sfy config --json`, then uses rex.
 
 The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that file exists. Otherwise it is `<session_prefix>lead`, with the prefix from `sfy config --json`. With Rex, the lead's window is named after the folder of `SFY_HOME`. `lagom-lead` reaches the pane through `sfy-rex` or `sfy-tmux`.
+
+Each command takes `--agent NAME` right after the command name, such as `lagom-lead keys --agent worker-t3 enter`. It then acts on the pane of that agent and not on the lead's. `NAME` must be a worker, a reviewer or a planner that a task lists in `<sfy_home>/status.json`, so the sfy process and archived tasks are out of reach. The command needs the prefix from `sfy config --json`. With Rex, the pane of `worker-t3` in the factory `acme` is in the window `t3-acme` of `tasks`. The pane of `review-t3-1` is in `t3-acme-review`, and the pane of `planner-t3` is in `t3-acme-planner`. With tmux, the pane is the active pane of the session `<prefix><agent>`.
+
+A person answers an agent's terminal, not an agent. `keys`, `type` and `paste` with `--agent` refuse with `a person answers an agent's terminal, not an agent` when `SFY_AGENT` is set, and sfy sets it in every session of an agent. This guards against a habit and is no lock, because an agent can unset the variable.
 
 - `lagom-lead capture [--lines N]` prints the last `N` lines of the pane as plain text. `N` is 200 by default and at most 2000.
 - `lagom-lead keys KEY...` presses at most 16 keys: `enter`, `escape`, `tab`, `shift+tab`, `up`, `down`, `left`, `right`, `backspace`, `pageup`, `pagedown` or `ctrl+c`.
 - `lagom-lead type TEXT` types one line of text and presses no Enter. The text has at most 4096 bytes. It refuses an empty text and any control character, a newline, a tab and ESC included. A newline is a key, so send Enter with `keys enter`.
 - `lagom-lead paste TEXT` puts a text in the pane as one bracketed paste and presses no Enter. The text has at most 4096 bytes and may hold newlines and tabs. It refuses an empty text and any other control character, a carriage return and ESC included. With tmux, the pane gets the paste markers only when its program has asked for bracketed paste.
 
-`type`, `paste` and `keys` act at once, whatever the lead shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
+`type`, `paste` and `keys` act at once, whatever the pane shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done. |
-| 3 | The multiplexer failed, or the lead's pane is missing. |
+| 1 | Refused: an agent called `keys`, `type` or `paste` with `--agent`. |
+| 2 | Refused: no task lists the agent of `--agent`. |
+| 3 | The multiplexer failed, the pane is missing, or `--agent` has no prefix from `sfy config --json`. |
 | 64 | Usage error, a refused argument, or `SFY_HOME` is not set or not a folder. |
 
 Run `sh test/lead.sh` to test the command against a fake `rex`, a fake `tmux` and a fake `sfy`.
