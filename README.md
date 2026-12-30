@@ -383,11 +383,11 @@ Run `sh test/trust.sh` to test the commands. It runs the detector on the screens
 
 ## lagom-lead
 
-`bin/lagom-lead` gives an outside program the screen of the lead's pane, or of the pane of an agent of a task, and lets it type there. So only lagom-factory knows where a pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command takes `--multiplexer rex|tmux`, and without it `lagom-lead` asks `sfy config --json`, then uses rex.
+`bin/lagom-lead` gives an outside program the screen of the lead's pane, or of the pane of an agent of a task, and lets it type there. It also finds the agents that wait at a question. So only lagom-factory knows where a pane lives. It works on the factory in `SFY_HOME`, which it needs like `lagom-trust`. It needs `jq` too. `install.sh` links it to `~/.local/bin/lagom-lead`. Each command except `question` needs `SFY_HOME` and takes `--multiplexer rex|tmux`. Without that flag, `lagom-lead` asks `sfy config --json`, then uses rex.
 
 The lead's pane is the address in `<sfy_home>/sessions/lead/address` when that file exists. Otherwise it is `<session_prefix>lead`, with the prefix from `sfy config --json`. With Rex, the lead's window is named after the folder of `SFY_HOME`. `lagom-lead` reaches the pane through `sfy-rex` or `sfy-tmux`.
 
-Each command takes `--agent NAME` right after the command name, such as `lagom-lead keys --agent worker-t3 enter`. It then acts on the pane of that agent and not on the lead's. `NAME` must be a worker, a reviewer or a planner that a task lists in `<sfy_home>/status.json`, so the sfy process and archived tasks are out of reach. The command needs the prefix from `sfy config --json`. With Rex, the pane of `worker-t3` in the factory `acme` is in the window `t3-acme` of `tasks`. The pane of `review-t3-1` is in `t3-acme-review`, and the pane of `planner-t3` is in `t3-acme-planner`. With tmux, the pane is the active pane of the session `<prefix><agent>`.
+`capture`, `keys`, `type` and `paste` take `--agent NAME` right after the command name, such as `lagom-lead keys --agent worker-t3 enter`. It then acts on the pane of that agent and not on the lead's. `NAME` must be a worker, a reviewer or a planner that a task lists in `<sfy_home>/status.json`, so the sfy process and archived tasks are out of reach. The command needs the prefix from `sfy config --json`. With Rex, the pane of `worker-t3` in the factory `acme` is in the window `t3-acme` of `tasks`. The pane of `review-t3-1` is in `t3-acme-review`, and the pane of `planner-t3` is in `t3-acme-planner`. With tmux, the pane is the active pane of the session `<prefix><agent>`.
 
 A person answers an agent's terminal, not an agent. `keys`, `type` and `paste` with `--agent` refuse with `a person answers an agent's terminal, not an agent` when `SFY_AGENT` is set, and sfy sets it in every session of an agent. This guards against a habit and is no lock, because an agent can unset the variable.
 
@@ -398,10 +398,23 @@ A person answers an agent's terminal, not an agent. `keys`, `type` and `paste` w
 
 `type`, `paste` and `keys` act at once, whatever the pane shows, and they do not wait for an idle prompt. No error message holds a key, a text or a screen.
 
+`lagom-lead questions [--json] [--multiplexer rex|tmux] AGENT...` prints each `AGENT` that a task lists in `<sfy_home>/status.json`, that has a pane and whose screen shows a question. It takes at most 64 agents and presses no key. The text output has one agent per line. The `--json` output is one array on one line, empty when no agent waits:
+
+```json
+[{"agent":"worker-t3"}]
+```
+
+`lagom-lead question` reads a screen on stdin and succeeds when it shows a question. It drops the blank lines at the end. A screen shows a question in two cases:
+
+- One of the last 12 lines holds "enter to confirm" or "esc to cancel", in any case.
+- One of the last 40 lines starts with `❯` and a number with a dot. Spaces and box characters may come before the `❯`.
+
+One `questions` call lists the panes once. Then it captures only the named agents that have a pane, so an agent that ended costs no capture call. A capture that fails counts as no question. So does a factory without a prefix from `sfy config --json`, because no pane is in reach.
+
 | Exit code | Meaning |
 | --- | --- |
-| 0 | Done. |
-| 1 | Refused: an agent called `keys`, `type` or `paste` with `--agent`. |
+| 0 | Done. `questions` exits 0 also when no agent waits. |
+| 1 | Refused: an agent called `keys`, `type` or `paste` with `--agent`. For `question`: the screen shows no question. |
 | 2 | Refused: no task lists the agent of `--agent`. |
 | 3 | The multiplexer failed, the pane is missing, or `--agent` has no prefix from `sfy config --json`. |
 | 64 | Usage error, a refused argument, or `SFY_HOME` is not set or not a folder. |
