@@ -155,7 +155,7 @@ Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
 ## Layout
 
-- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. sfy lists `defaults/` in [the bases file](#the-bases-file) of each new factory.
+- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. `defaults/skills/<name>/` holds the skills that every agent of a lagom factory gets. sfy lists `defaults/` in [the bases file](#the-bases-file) of each new factory.
 - `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml` with `--rex`.
 - `lib/layout.sh` lists each file that the installers link, with its source in the clone and its target in the home.
 - `machine/root/` holds [the root helper](#root-helper) and its sudoers line. No installer links or copies them.
@@ -187,7 +187,7 @@ Each default below works out of the box. The table says how to override it. Over
 | glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
 | Skills from agent-workflow (private repo) | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
 
-The writing rules need the `technical-writing` and `unslop` skills from agent-workflow.
+The skills `technical-writing` and `unslop` come with the defaults, in `defaults/skills/`, and the writing rules use them. To override one, put a folder of the same name with its own `SKILL.md` in `.sfy/skills/`. A skill of the same name in `~/.claude/skills/` overrides nothing, so a session lists both.
 
 ### Override a default in the working folder
 
@@ -465,7 +465,7 @@ With `--with`, the script writes the `with` line itself, with the absolute path 
 ### What it installs
 
 - No helper tools. `mdwatch` renders with glow when glow is on the `PATH`, and with `cat` otherwise. lagom-factory installs no language toolchain or linter. Install those with your own setup after this script.
-- Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
+- Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). These are not the skills of `defaults/skills/`, which need no install. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - With `--slice`, on Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - With `--slice`, on Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
 - A Rex config that turns off Rex's Claude resume rule. See [Keep Rex from resuming Claude](#keep-rex-from-resuming-claude).

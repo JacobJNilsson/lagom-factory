@@ -6,7 +6,7 @@ Open an issue for a bug. The repo does not take pull requests.
 
 ## Run the tests
 
-Run `make test` in the clone. It runs every test in `test/` and stops at the first failure. The tests need `sh`, `jq`, `awk`, `perl` and `git`.
+Run `make test` in the clone. It runs every test in `test/` and stops at the first failure. The tests need `sh`, `jq`, `awk`, `perl`, `python3` and `git`.
 
 ## Commit style
 
