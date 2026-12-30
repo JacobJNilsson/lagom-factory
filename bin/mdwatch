@@ -1,12 +1,13 @@
 #!/bin/sh
 # Show a markdown file in a pane, starting at the top. The script renders the
 # file into a temp file and opens it in less. When the file or the pane width
-# changes, a watcher ends less and the loop renders again. Uses glow when it is
-# installed and plain cat otherwise, so the pane never goes blank.
+# changes, a watcher ends less and the loop renders again. When the folder of
+# the file is gone, the watcher ends less and the script exits. Uses glow when
+# it is installed and plain cat otherwise, so the pane never goes blank.
 # Links show as OSC 8 hyperlinks: the link text stays and the URL is hidden.
 # Usage: mdwatch [--render] FILE
 # --render prints one render to stdout and exits, with no less and no watcher.
-# Test hooks: MDWATCH_INTERVAL sets the seconds between checks (default 1).
+# Test hooks: MDWATCH_INTERVAL sets the seconds between checks (default 5).
 # MDWATCH_PASSES stops the loop after that many renders (default: no stop).
 set -u
 oneshot=""
@@ -15,7 +16,8 @@ if [ "${1:-}" = --render ]; then
 	shift
 fi
 f=${1:?usage: mdwatch [--render] FILE}
-interval=${MDWATCH_INTERVAL:-1}
+dir=$(dirname "$f")
+interval=${MDWATCH_INTERVAL:-5}
 passes=${MDWATCH_PASSES:-}
 tmp="${TMPDIR:-/tmp}/mdwatch.$$"
 w=""
@@ -209,17 +211,18 @@ n=0
 while :; do
 	k=$(key)
 	render "$f" > "$tmp"
-	# The watcher ends the child less of this shell once the key changes.
-	# It retries, because less may not have started yet. pkill -P and -x work
-	# the same with procps and with the BSD pkill on macOS.
+	# The watcher ends the child less of this shell once the key changes or the
+	# folder is gone. It retries, because less may not have started yet. pkill -P
+	# and -x work the same with procps and with the BSD pkill on macOS.
 	(
-		while [ "$(key)" = "$k" ]; do sleep "$interval"; done
+		while [ -d "$dir" ] && [ "$(key)" = "$k" ]; do sleep "$interval"; done
 		until pkill -P $$ -x less 2>/dev/null; do sleep 0.1; done
 	) &
 	w=$!
 	less -R -S -c "$tmp"
 	stop_watcher
 	w=""
+	[ -d "$dir" ] || break
 	n=$((n + 1))
 	[ -z "$passes" ] || [ "$n" -lt "$passes" ] || break
 done
