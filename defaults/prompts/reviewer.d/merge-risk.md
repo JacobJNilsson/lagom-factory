@@ -2,7 +2,7 @@
 
 This applies to a task with a repo that has a GitHub remote.
 
-The worker's done summary holds a section `## Merge risk`, after the review notes. The worker copies it into the pull request body after the push. Check each line of the section against the diff:
+The worker's done summary holds a merge-risk section, after the review notes. It starts with the plain line `Merge risk`, with no `#`. After the push, the worker copies its lines into the pull request body, under the heading `## Merge risk`. Check each line of the section against the diff:
 
 - **Alignment** names each change that the task does not ask for.
 - **Impact** names the callers, services or users that the change touches, and each sensitive path.

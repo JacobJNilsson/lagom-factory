@@ -21,8 +21,8 @@ This section applies to a task with a repo that has a GitHub remote. It extends 
 
 This applies to a task with a repo that has a GitHub remote. The operator decides on a merge from the pull request description alone. A merge-risk section gives them the facts for that decision.
 
-1. Write a section `## Merge risk` in your done summary, after the review notes. The reviewer checks it against the diff.
-2. After the push, copy the section unchanged into the pull request body, after the review notes.
+1. Write a merge-risk section in your done summary, after the review notes. Start it with the plain line `Merge risk`, with no `#`. The reviewer checks it against the diff.
+2. After the push, copy the lines of the section unchanged into the pull request body, after the review notes. Put them under the heading `## Merge risk`.
 
 The section has one line for each of these factors, then the overall rating:
 
