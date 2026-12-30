@@ -38,7 +38,11 @@ An Oracle VPS with Ubuntu 24.04 (arm64) can run this whole list with one command
    cd ~/lagom-factory
    ```
 
-6. Make `~/.sfy` writable only by you, add the line `with = ["~/lagom-factory/defaults"]` to `~/.sfy/config.toml`, and make `defaults/` writable only by you. [Step 4 of the README](../README.md#install-steps) gives the commands and says where the line goes.
+6. Link the scripts into `~/.local/bin` and add the `with` line to `~/.sfy/config.toml`. With Rex, run `./install.sh --rex --with`. [Step 3 of the README](../README.md#install-steps) says what the script does.
+
+   ```sh
+   ./install.sh --with
+   ```
 
 7. Allow bwrap to create user namespaces. Ubuntu 24.04 and later block this for unprivileged programs. Install the AppArmor profile from this repo and load it. Skip this step on a system without AppArmor.
 
@@ -73,16 +77,13 @@ An Oracle VPS with Ubuntu 24.04 (arm64) can run this whole list with one command
     sfy hooks install
     ```
 
-12. Run the machine setup and link the scripts. If your GitHub login can read the private repo [agent-workflow](https://github.com/JacobJNilsson/agent-workflow), add `--clone-skills` to get its skills, including `git-why`. Without the skills, ignore the `skipped:` lines about them. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
+12. Run the machine setup. If your GitHub login can read the private repo [agent-workflow](https://github.com/JacobJNilsson/agent-workflow), add `--clone-skills` to get its skills, including `git-why`. Without the skills, ignore the `skipped:` lines about them. Add `--slice` to also put every agent in a low-priority CPU slice and give `rex.service` more CPU weight. That needs systemd 254 or newer and a user bus, so run `loginctl enable-linger` first. [Run agents in a low-priority slice](../README.md#run-agents-in-a-low-priority-slice) in the README lists the steps and the undo steps. The script also turns off Rex's Claude resume rule in `~/.config/rex/init.lua`, as [Keep Rex from resuming Claude](../README.md#keep-rex-from-resuming-claude) describes.
 
     ```sh
     machine/install.sh
-    ./install.sh
     ```
 
-    With Rex, run `./install.sh --rex` instead of `./install.sh`.
-
-    `./install.sh` links the lagom scripts into `~/.local/bin`. If you passed `--slice`, restart each running factory so its agents start in the slice. To update lagom later, run `git pull` in the clone, then `sfy restart` in each lagom factory. `sfy restart --update` updates sfy only.
+    If you passed `--slice`, restart each running factory so its agents start in the slice. To update lagom later, run `git pull` in the clone, then `sfy restart` in each lagom factory. `sfy restart --update` updates sfy only.
 
 13. Test the setup. Check the whole list, then test the sandbox in a worker folder.
 
@@ -122,7 +123,7 @@ Then start a factory with `sfy up` in its folder, as in the [README](../README.m
    cd ~/lagom-factory
    ```
 
-6. Set up `~/.sfy` and the `with` line, as step 6 of the Linux list says.
+6. Run `./install.sh --with`, or `./install.sh --rex --with` with Rex, as step 6 of the Linux list says.
 
 7. Put `~/.local/bin` on the `PATH`, in your shell profile.
 
@@ -132,7 +133,7 @@ Then start a factory with `sfy up` in its folder, as in the [README](../README.m
    sfy hooks install
    ```
 
-9. Set the git identity, log in to GitHub with the `workflow` scope, and run `machine/install.sh` and `./install.sh`, or `./install.sh --rex` with Rex. These are the git identity, GitHub login and install steps of the Linux list.
+9. Set the git identity, log in to GitHub with the `workflow` scope, and run `machine/install.sh`. These are the git identity, GitHub login and machine setup steps of the Linux list.
 
 10. Run `machine/install.sh --check`, with `--multiplexer tmux` if you use tmux. Fix each item it lists.
 
