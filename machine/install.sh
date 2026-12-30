@@ -247,7 +247,7 @@ install_slice() {
 	fi
 
 	link_group "$repo" "$home" slice-config || slice_fail "cannot link agents.toml"
-	echo "note: restart each factory, so its agents start in sfy-agents.slice: lfy restart in a lagom factory, sfy restart in another"
+	echo "note: restart each factory, so its agents start in sfy-agents.slice: sfy restart"
 }
 
 # slice_ok succeeds when systemctl is missing, or when the slice and config
@@ -395,11 +395,12 @@ on_path() {
 	probe command -v "$1" >/dev/null 2>&1
 }
 
-# sfy_has_bases succeeds when sfy is missing (another row reports that) or lists
-# the feature bases. An sfy without the features command lists nothing.
-sfy_has_bases() {
+# sfy_has_up_with succeeds when sfy is missing (another row reports that) or
+# lists the feature up-with, which is sfy up --with and the key with. An sfy
+# without the features command lists nothing.
+sfy_has_up_with() {
 	on_path sfy || return 0
-	probe sfy features 2>/dev/null | grep -qx bases
+	probe sfy features 2>/dev/null | grep -qx up-with
 }
 
 # rex_found succeeds when bin/sfy-rex finds a Rex CLI. It uses the copy in
@@ -486,7 +487,7 @@ requirements() {
 	row "on_path sfy" "sfy is not on PATH" \
 		"download sfy from https://github.com/JacobJNilsson/simple-factory/releases into ~/.local/bin, see docs/new-machine.md" \
 		"brew install jacobjnilsson/tap/sfy"
-	row "sfy_has_bases" "sfy lacks the feature bases" "sfy restart --update" "brew upgrade sfy"
+	row "sfy_has_up_with" "sfy lacks the feature up-with" "sfy restart --update" "brew upgrade sfy"
 	row "on_path jq" "jq is not on PATH" "sudo apt install jq" "brew install jq"
 	row "apparmor_ok" "AppArmor blocks user namespaces and no bwrap profile exists" \
 		"sudo cp $here/apparmor/bwrap /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap" ""

@@ -4,7 +4,7 @@ max_workers = 4
 # sfy task list --archived and sfy task show.
 archive_after = "2h"
 
-# lfy factories run without terminal windows, also on a machine whose config
+# Lagom factories run without terminal windows, also on a machine whose config
 # sets no headless key.
 headless = true
 
