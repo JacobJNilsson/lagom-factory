@@ -187,7 +187,7 @@ Each default below works out of the box. The table says how to override it. Over
 | glow for the `notes.md` pane | not installed. `machine/install.sh --check` prints a note when it is missing | install it yourself |
 | Skills from agent-workflow (private repo) | `machine/install.sh` | `--skills-repo DIR` or `SKILLS_REPO`, or `--no-skills` |
 
-The skills `code-comments`, `commit-message`, `pr-description`, `review-code`, `technical-writing` and `unslop` come with the defaults, in `defaults/skills/`. The worker rules, the reviewer rules and the writing rules use them. To override one, put a folder of the same name with its own `SKILL.md` in `.sfy/skills/`. A skill of the same name in `~/.claude/skills/` overrides nothing, so a session lists both.
+The skills `code-comments`, `code-shape`, `commit-message`, `legible-code`, `pr-description`, `review-code`, `technical-writing` and `unslop` come with the defaults, in `defaults/skills/`. The worker rules, the reviewer rules and the writing rules use them. To override one, put a folder of the same name with its own `SKILL.md` in `.sfy/skills/`. A skill of the same name in `~/.claude/skills/` overrides nothing, so a session lists both.
 
 ### Override a default in the working folder
 
