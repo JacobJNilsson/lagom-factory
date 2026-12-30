@@ -3,9 +3,10 @@
 # fallback cases use the one-shot mode, --render, which needs no less, stat or stty.
 # The fake stat prints the next line of $STAT_SCRIPT on each call and repeats
 # the last line, so a test controls the change key per check.
-# The fake less logs its arguments, copies the file it was given, stays open
-# for $LESS_SECS seconds and logs "end" when nobody ended it first. An ended
-# less logs no "end".
+# The fake less logs its arguments, copies the file it was given, removes
+# $LESS_RM when set, stays open for $LESS_SECS seconds and logs "end" when
+# nobody ended it first. An ended less logs no "end".
+# The fake sleep logs its argument to $SLEEP_LOG and then sleeps.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 mdwatch="$here/../bin/mdwatch"
@@ -28,6 +29,7 @@ echo "start $*" >> "$LESS_LOG"
 for last; do :; done
 cat "$last" >> "$LESS_SHOWN"
 trap 'exit 0' TERM
+[ -z "${LESS_RM:-}" ] || rm -rf "$LESS_RM"
 sleep "$LESS_SECS" &
 wait $!
 echo end >> "$LESS_LOG"
@@ -56,7 +58,12 @@ line=$(sed -n "${n}p" "$COL_SCRIPT")
 [ -n "$line" ] || line=$(tail -n 1 "$COL_SCRIPT")
 echo "24 $line"
 STUB
-chmod +x "$tmp/fake/glow" "$tmp/fake/less" "$tmp/fake/stat" "$tmp/fake/stty"
+cat > "$tmp/fake/sleep" <<STUB
+#!/bin/sh
+echo "\$1" >> "\${SLEEP_LOG:-/dev/null}"
+exec "$(command -v sleep)" "\$1"
+STUB
+chmod +x "$tmp/fake/glow" "$tmp/fake/less" "$tmp/fake/stat" "$tmp/fake/stty" "$tmp/fake/sleep"
 # A PATH with only cat, so no glow.
 ln -s "$(command -v cat)" "$tmp/nogl/cat"
 
@@ -73,6 +80,11 @@ tally() { echo "$(draws) renders, $(count end) ends, $(cat "$casedir/ccount" 2>/
 # Each run counts stat and stty calls in a fresh folder, $casedir. A fake stat
 # or stty that outlives its run then writes into that run's folder and leaves
 # the next run's counters alone.
+# The viewer shows $doc and checks it every $interval seconds. An empty
+# $interval leaves the default. The fake less removes $less_rm.
+doc="$tmp/doc.md"
+interval=0.1
+less_rm=""
 run() {
 	: > "$tmp/calls"; : > "$tmp/less.log"; : > "$tmp/shown"
 	casedir=$(mktemp -d "$tmp/case.XXXXXX")
@@ -80,8 +92,9 @@ run() {
 	printf '%s\n' "$5" > "$tmp/cscript"
 	env PATH="$1" GLOW_CALLS="$tmp/calls" STAT_MODE="$3" STAT_COUNT="$casedir/scount" \
 		STAT_SCRIPT="$tmp/sscript" COL_COUNT="$casedir/ccount" COL_SCRIPT="$tmp/cscript" \
-		LESS_LOG="$tmp/less.log" LESS_SHOWN="$tmp/shown" LESS_SECS=2 TMPDIR="$tmp" \
-		MDWATCH_TTY=/dev/null MDWATCH_INTERVAL=0.1 MDWATCH_PASSES="$2" /bin/sh "$mdwatch" "$tmp/doc.md" > "$tmp/out" 2>&1
+		LESS_LOG="$tmp/less.log" LESS_SHOWN="$tmp/shown" LESS_SECS=2 LESS_RM="$less_rm" \
+		SLEEP_LOG="$casedir/sleeps" TMPDIR="$tmp" MDWATCH_TTY=/dev/null \
+		MDWATCH_INTERVAL="$interval" MDWATCH_PASSES="$2" /bin/sh "$mdwatch" "$doc" > "$tmp/out" 2>&1
 }
 
 fakepath="$tmp/fake:$PATH"
@@ -93,6 +106,29 @@ run "$fakepath" 1 gnu "10 t" 120
 grep -q GLOW-RENDER "$tmp/shown" && ok "less shows the glow output" || bad "glow output missing: $(cat "$tmp/shown")"
 grep -q -- '-w 120' "$tmp/calls" && ok "glow gets the pane width" || bad "glow width: $(cat "$tmp/calls")"
 grep -q -- '^start -R -S -c ' "$tmp/less.log" && ok "less starts from the top with -R -S -c" || bad "less args: $(cat "$tmp/less.log")"
+
+# With no interval set, the watcher waits 5 seconds between two checks.
+interval=""
+run "$fakepath" 1 gnu "10 t" 120
+grep -qx 5 "$casedir/sleeps" && ok "default interval is 5 seconds" || bad "default interval: slept $(cat "$casedir/sleeps")"
+interval=0.1
+
+# The viewer ends when the folder of its file is gone. The cap of 2 renders
+# stops a viewer that renders again instead.
+mkdir "$tmp/gone"
+cp "$tmp/doc.md" "$tmp/gone/doc.md"
+doc="$tmp/gone/doc.md" less_rm="$tmp/gone"
+run "$fakepath" 2 gnu "10 t" 120 && status=0 || status=$?
+[ "$status" = 0 ] && [ "$(count start)" = 1 ] && [ "$(count end)" = 0 ] && ok "removed folder ends the viewer" || bad "removed folder: status $status, $(tally)"
+ls "$tmp"/mdwatch.* >/dev/null 2>&1 && bad "removed folder left a temp file" || ok "removed folder leaves no temp file"
+
+# sfy replaces a file when it writes it, so a missing file in a folder that
+# exists renders again and leaves the viewer running.
+cp "$tmp/doc.md" "$tmp/replaced.md"
+doc="$tmp/replaced.md" less_rm="$tmp/replaced.md"
+run "$fakepath" 2 gnu "10 t" 120
+[ "$(count start)" = 2 ] && ok "missing file keeps the viewer running" || bad "missing file: $(tally)"
+doc="$tmp/doc.md" less_rm=""
 
 # A change ends the first less, and the second render shows it again.
 run "$fakepath" 2 gnu "10 t
