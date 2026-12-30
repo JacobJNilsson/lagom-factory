@@ -38,7 +38,7 @@ check() {
       sh "$script" "$@" >/dev/null 2>&1 || rc=$?
   else
     SFY_HOME="$tmp/app" PATH="$tmp/bin:$here/fake:$PATH" CALLS="$tmp/calls" PANES="$tmp/panes" \
-      CAPTURE_OUT="one" sh "$script" "$@" >/dev/null 2>&1 || rc=$?
+      CAPTURE_OUT="${CAPTURE_OUT:-one}" sh "$script" "$@" >"$tmp/out" 2>/dev/null || rc=$?
   fi
   # A tmux buffer name ends with a process id.
   calls=$(sed 's/lagom-paste-[0-9]*/lagom-paste-PID/g' "$tmp/calls")
@@ -106,6 +106,73 @@ check "keys --agent refuses an agent" 1 "" keys --agent worker-t3 enter
 check "type --agent refuses an agent" 1 "" type --agent worker-t3 hello
 check "paste --agent refuses an agent" 1 "" paste --agent worker-t3 hello
 unset SFY_AGENT
+
+# Questions. worker-t3 has a window with a pane, worker-t4 has no window, and no
+# task lists worker-t9, which has one.
+cat >"$tmp/app/status.json" <<'JSON'
+{"version":1,"tasks":[{"id":"t3","agents":["worker-t3"]},{"id":"t4","agents":["worker-t4"]}]}
+JSON
+export WINDOW_LS_OUT='{"windows":[{"window_id":"window:1","label":"t3-app"},{"window_id":"window:2","label":"t9-app"}]}'
+CAPTURE_OUT=$(cat "$here/fixtures/questions/permission.txt")
+
+# printed DESCRIPTION WANT: compare the output of the last check.
+printed() {
+  if [ "$(cat "$tmp/out")" = "$2" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: output '$(cat "$tmp/out")'"
+    fail=1
+  fi
+}
+
+list_calls='--autostart=false window ls -s tasks --json
+--autostart=false window ls -s app-agents --json'
+t3_calls="$list_calls
+--autostart=false block ls -s tasks -w t3-app --json
+--autostart=false capture -s tasks -b block:bbbb --unwrap --trim"
+check "questions captures only the listed agent that has a pane" 0 "$t3_calls" \
+  questions --json worker-t3 worker-t4 worker-t9
+printed "questions --json prints the agent at a question" '[{"agent":"worker-t3"}]'
+check "questions takes no other flag" 64 "" questions --agent worker-t3 worker-t4
+check "questions without --json" 0 "$t3_calls" questions worker-t3
+printed "questions prints one agent per line" worker-t3
+CAPTURE_OUT=$(cat "$here/fixtures/questions/working.txt")
+check "questions with no agent at a question" 0 "$t3_calls" questions --json worker-t3
+printed "questions --json prints an empty array" '[]'
+# The fake rex answers CAPTURE_OUT for any capture that reaches it, so the
+# block ls before the capture fails here.
+CAPTURE_OUT=$(cat "$here/fixtures/questions/permission.txt")
+export BLOCK_LS_RC=1
+check "questions passes over a pane that it cannot capture" 0 "$list_calls
+--autostart=false block ls -s tasks -w t3-app --json" questions --json worker-t3
+printed "a failed capture is no question" '[]'
+unset BLOCK_LS_RC
+# shellcheck disable=SC2046
+check "questions refuses 65 agents" 64 "" questions $(awk 'BEGIN { for (i = 1; i <= 65; i++) print "worker-t" i }')
+
+# screen DESCRIPTION WANT-RC: run question on the screen on stdin.
+screen() {
+  rc=0
+  sh "$script" question >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = "$2" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: rc=$rc"
+    fail=1
+  fi
+}
+
+for f in "$here"/fixtures/trust/dialog*.txt "$here"/fixtures/questions/permission.txt "$here"/fixtures/questions/select.txt; do
+  screen "a question in ${f##*/}" 0 <"$f"
+done
+for f in "$here"/fixtures/trust/prompt.txt "$here"/fixtures/questions/working.txt; do
+  screen "no question in ${f##*/}" 1 <"$f"
+done
+# dialog-repo-no.txt has no numbered choice, so only its footer counts.
+{ cat "$here/fixtures/trust/dialog-repo-no.txt" && awk 'BEGIN { for (i = 0; i < 40; i++) print "" }'; } >"$tmp/screen"
+screen "blank lines below a footer do not hide it" 0 <"$tmp/screen"
+{ echo "Esc to cancel" && awk 'BEGIN { for (i = 0; i < 12; i++) print "line" }'; } >"$tmp/screen"
+screen "a footer above the last 12 lines is no question" 1 <"$tmp/screen"
 
 NO_HOME=1
 check "a missing SFY_HOME exits 64" 64 "" capture

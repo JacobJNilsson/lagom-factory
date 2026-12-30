@@ -1,13 +1,16 @@
 #!/bin/sh
 # Captures the pane of the lead, or of an agent of a task, of the factory in
-# SFY_HOME and types into it, so an outside program never needs to know where a
-# pane lives. The README documents the limits and exit codes for callers.
+# SFY_HOME, types into it and finds the agents that wait at a question, so an
+# outside program never needs to know where a pane lives. The README documents
+# the limits and exit codes for callers.
 #
 # Usage:
 #   lagom-lead capture [--agent NAME] [--lines N] [--multiplexer rex|tmux]
 #   lagom-lead keys [--agent NAME] [--multiplexer rex|tmux] KEY...
 #   lagom-lead type [--agent NAME] [--multiplexer rex|tmux] TEXT
 #   lagom-lead paste [--agent NAME] [--multiplexer rex|tmux] TEXT
+#   lagom-lead questions [--json] [--multiplexer rex|tmux] AGENT...
+#   lagom-lead question < SCREEN
 #
 # Without --agent, a command acts on the lead's pane. NAME is a worker, reviewer
 # or planner that a task in status.json lists. keys, type and paste refuse
@@ -20,6 +23,10 @@
 # a text of at most 4 KiB in the pane as one bracketed paste and presses no
 # Enter. The text may hold newlines and tabs. No message holds a key, a text or a
 # screen.
+#
+# questions prints each AGENT, of at most 64, that a task in status.json lists
+# and whose pane shows a question. question succeeds when the screen on stdin
+# shows one. Neither presses a key.
 
 # Resolve this script's own path through links to find the adapters in the
 # same folder as the script itself.
@@ -38,7 +45,8 @@ bin=$(cd "$(dirname "$self")" && pwd)
 LC_ALL=C
 export LC_ALL
 
-# Exit codes. The README lists them for callers.
+# Exit codes. The README lists them for callers. question also exits 1 when the
+# screen shows no question.
 EX_REFUSED=1 # an agent called keys, type or paste with --agent.
 EX_UNKNOWN=2 # no task lists the agent of --agent.
 EX_PANE=3    # the multiplexer failed, or the pane is missing.
@@ -48,6 +56,8 @@ DEFAULT_LINES=200
 MAX_LINES=2000
 MAX_KEYS=16
 MAX_TEXT=4096
+# The limit bounds the captures of one questions call.
+MAX_AGENTS=64
 
 die() {
 	code=$1
@@ -57,7 +67,7 @@ die() {
 }
 
 usage() {
-	echo "usage: lagom-lead capture [--agent NAME] [--lines N] [--multiplexer rex|tmux] | keys [--agent NAME] [--multiplexer rex|tmux] KEY... | type [--agent NAME] [--multiplexer rex|tmux] TEXT | paste [--agent NAME] [--multiplexer rex|tmux] TEXT" >&2
+	echo "usage: lagom-lead capture [--agent NAME] [--lines N] [--multiplexer rex|tmux] | keys [--agent NAME] [--multiplexer rex|tmux] KEY... | type [--agent NAME] [--multiplexer rex|tmux] TEXT | paste [--agent NAME] [--multiplexer rex|tmux] TEXT | questions [--json] [--multiplexer rex|tmux] AGENT... | question" >&2
 	exit $EX_USAGE
 }
 
@@ -243,6 +253,73 @@ paste_text() {
 	adapter paste "$1"
 }
 
+# question reads a screen on stdin and succeeds when it shows a question: the
+# footer of a prompt in the last 12 lines, or a numbered choice under the cursor
+# in the last 40. A prompt that scrolled further up does not count.
+question() {
+	awk '
+	{ line[NR] = $0 }
+	END {
+		n = NR
+		while (n > 0 && line[n] ~ /^[[:space:]]*$/) n--
+		for (i = n; i > 0 && i > n - 40; i--) {
+			if (i > n - 12 && tolower(line[i]) ~ /enter to confirm|esc to cancel/) exit 0
+			# Alternation, not a bracket: mawk reads a bracket byte by byte,
+			# and the box character is three bytes.
+			if (line[i] ~ /^([[:space:]]|│|\|)*❯[[:space:]]*[0-9]+\./) exit 0
+		}
+		exit 1
+	}'
+}
+
+# questions lists the panes once, so an agent without a pane costs no capture
+# call. Without a session prefix it can reach no pane and prints no agent.
+questions() {
+	json='' muxflag=''
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--json) json=1 ;;
+		--multiplexer)
+			[ $# -ge 2 ] || usage
+			muxflag=$2
+			shift
+			;;
+		-*) usage ;;
+		*) break ;;
+		esac
+		shift
+	done
+	[ $# -ge 1 ] || usage
+	[ $# -le $MAX_AGENTS ] || die $EX_USAGE "more than $MAX_AGENTS agents"
+	need_home
+	multiplexer "$muxflag"
+	named=$(jq -r 'if .version == 1 then [.tasks[].agents[]] as $listed | $ARGS.positional[] | select(IN($listed[])) else error("version") end' \
+		--args "$@" 2>/dev/null <"$SFY_HOME/status.json") ||
+		echo "lagom-lead: no agents, $SFY_HOME/status.json is missing or has another version" >&2
+	# shellcheck disable=SC2086
+	set -- $named
+	waiting=$(
+		[ $# -gt 0 ] && [ -n "$prefix_known" ] || exit 0
+		nl='
+'
+		panes=$nl$(sh "$bin/sfy-$mux" panes --prefix "$prefix" "$@")$nl
+		for a; do
+			case $panes in
+			*"$nl$a$nl"*) ;;
+			*) continue ;;
+			esac
+			# A pane that closed after the listing shows no question.
+			screen=$(sh "$bin/sfy-$mux" capture --prefix "$prefix" "$a" 2>/dev/null) || continue
+			! printf '%s\n' "$screen" | question || printf '%s\n' "$a"
+		done
+	)
+	if [ -n "$json" ]; then
+		printf '%s' "$waiting" | jq -Rsc 'split("\n") | map(select(. != "") | {agent: .})'
+	elif [ -n "$waiting" ]; then
+		printf '%s\n' "$waiting"
+	fi
+}
+
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
@@ -261,11 +338,17 @@ case $cmd in
 keys | type | paste)
 	[ -z "$agent" ] || [ -z "${SFY_AGENT+set}" ] || die $EX_REFUSED "a person answers an agent's terminal, not an agent"
 	;;
+question | questions) [ -z "$agent" ] || usage ;;
 esac
 case $cmd in
 capture) capture "$@" ;;
 keys) keys "$@" ;;
 type) type_text "$@" ;;
 paste) paste_text "$@" ;;
+questions) questions "$@" ;;
+question)
+	[ $# -eq 0 ] || usage
+	question
+	;;
 *) usage ;;
 esac
