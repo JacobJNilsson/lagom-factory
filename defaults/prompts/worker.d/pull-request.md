@@ -12,6 +12,7 @@ This section applies to a task with a repo that has a GitHub remote. It extends 
 - If a merged or closed pull request exists for the branch and no open one, open a new pull request the same way.
 - The sandbox hides the GitHub login. `git fetch origin`, `gh pr list --head <branch>` and `gh pr create` leave the sandbox only in exactly the forms above. Give each one a call of its own, with no `cd`, pipe, `&&`, `$(...)` or redirection.
 - To update the remote refs, run `git fetch origin` in a call of its own. Other gh commands fail. When you need one, run `sfy report blocked`.
+- In the text of every `sfy report`, start no line with `#`, and write a heading as plain words. Claude Code asks about such a line, and sfy then denies the call.
 - Run `sfy report pushed <summary>` last. The summary names the pull request.
 - Never merge, close or comment on the pull request. The main agent merges it.
 - Add no attribution lines, such as Co-Authored-By or Generated with, to commits or pull request descriptions.
