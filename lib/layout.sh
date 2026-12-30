@@ -9,13 +9,13 @@
 layout() {
 	case $1 in
 	commands)
-		echo "bin/lfy .local/bin/lfy"
 		echo "bin/mdwatch .local/bin/mdwatch"
 		echo "bin/sfy-rex .local/bin/sfy-rex"
 		echo "bin/lagom-trust .local/bin/lagom-trust"
 		echo "bin/lagom-lead .local/bin/lagom-lead"
 		echo "bin/lagom-status .local/bin/lagom-status"
 		;;
+	lfy) echo "bin/lfy .local/bin/lfy" ;;
 	rex-templates) echo "machine/rex.toml .sfy/config.d/50-lagom-rex.toml" ;;
 	slice)
 		echo "bin/sfy-slice .local/bin/sfy-slice"

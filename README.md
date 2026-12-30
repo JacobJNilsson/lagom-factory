@@ -1,6 +1,6 @@
 # lagom-factory
 
-lagom-factory, short name lfy, is a software factory implementation on sfy ([simple-factory](https://github.com/JacobJNilsson/simple-factory)). It adds config, prompt additions and Rex templates. "Lagom" is Swedish for "just the right amount": more than simple, not complex. `lfy` is also the command that starts a lagom factory. It works like `sfy` and loads the lagom defaults. The license is MIT, see `LICENSE`. To report a bug or run the tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
+lagom-factory is a set of settings and prompts for sfy ([simple-factory](https://github.com/JacobJNilsson/simple-factory)), with Rex templates. "Lagom" is Swedish for "just the right amount": more than simple, not complex. A lagom factory is an sfy factory that reads the folder `defaults/` of this repo. The license is MIT, see `LICENSE`. To report a bug or run the tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Getting started
 
@@ -10,10 +10,10 @@ lagom-factory turns sfy into a working software factory. You talk to one main ag
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), logged in. Run `claude` once and sign in.
 - [git](https://git-scm.com/downloads), the [GitHub CLI `gh`](https://cli.github.com/), and `jq`, which `lagom-trust pending`, `accept`, `add`, `sync` and `check` need. The pull request flow needs `gh`.
-- [sfy](https://github.com/JacobJNilsson/simple-factory) 0.23.0 or newer, the core that lagom-factory configures.
+- [sfy](https://github.com/JacobJNilsson/simple-factory) 0.39.0 or newer, the core that lagom-factory configures.
 - A terminal tool. Use [tmux](https://github.com/tmux/tmux/wiki/Installing), see [No Rex? Use tmux](#no-rex-use-tmux). lagom-factory also supports Rex, a terminal app in beta that is not public yet.
 - On Linux only: `bubblewrap` and `socat` for the Claude Code sandbox. Ubuntu 24.04 and later also need an AppArmor profile. macOS needs neither.
-- The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). The repo is private. `machine/install.sh --clone-skills` clones and links them when your GitHub login can read it. [Run it](#run-it) says what to do without access.
+- The skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow), only if your GitHub login can read that private repo. You can install and check lagom-factory without them.
 
 The install steps below cover all of these. [docs/new-machine.md](docs/new-machine.md) lists each command in full.
 
@@ -22,24 +22,47 @@ The install steps below cover all of these. [docs/new-machine.md](docs/new-machi
 Do these steps in order.
 
 1. Install git, `gh`, `jq`, Claude Code, and Rex or tmux. On Linux, also install `bubblewrap` and `socat`. Follow [docs/new-machine.md](docs/new-machine.md) for your system.
-2. Clone lagom-factory. Keep the folder, because the commands that the install links point into it. Run every later command of this list from that folder.
+2. Install sfy 0.39.0 or newer. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
+3. Clone lagom-factory. Keep the folder, because your factories and the installed commands read it. Run every later command of this list from that folder.
 
    ```sh
    git clone https://github.com/JacobJNilsson/lagom-factory.git ~/lagom-factory
    cd ~/lagom-factory
    ```
 
-3. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
-4. Install sfy. On macOS run `brew install jacobjnilsson/tap/sfy`. On Linux download the release tarball, as [docs/new-machine.md](docs/new-machine.md) describes.
-5. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
-6. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `lfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
-7. Install the tools and skills, link `lfy` and the other scripts into `~/.local/bin`, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
+4. Make `~/.sfy` writable only by you. sfy skips a `~/.sfy` that others can write, and then ignores the templates in `~/.sfy/config.d`.
 
    ```sh
-   machine/install.sh --clone-skills
+   mkdir -p ~/.sfy
+   chmod go-w ~/.sfy
+   ```
+
+   Then add this line to `~/.sfy/config.toml`. Create the file if it does not exist.
+
+   ```toml
+   with = ["~/lagom-factory/defaults"]
+   ```
+
+   Put the line above the first table header, such as `[models]`. Below a header, the key belongs to that table, and sfy then fails to load the file. If the file has a `with` key already, add the folder to its list.
+
+   Only you may write to the `defaults` folder, or sfy refuses it. A clone that you make under umask 002 is writable by your group, so run:
+
+   ```sh
+   chmod go-w ~/lagom-factory/defaults
+   ```
+
+5. On Linux, load the AppArmor profile, as the [Linux list](docs/new-machine.md#linux) describes.
+6. Set a git identity with `git config --global`, then run `gh auth login`. Pick HTTPS as the git protocol. The factory pushes over HTTPS with the `gh` login. The sandbox hides that login from agents, and it hides `~/.ssh`, so an SSH key does not work there either. Then run `gh auth setup-git`, so git uses the `gh` token. Also run `gh auth refresh -h github.com -s workflow`. Use `https://github.com/...` URLs for the repos you give the factory.
+7. Run `sfy hooks install` once, from a terminal outside any agent session. It adds sfy's hooks to your Claude Code settings. `sfy register` needs them. See [Register a running agent](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#register-a-running-agent) in the sfy docs.
+8. Run the machine setup, link the scripts into `~/.local/bin`, then check the machine. Add `--multiplexer tmux` to the check if you use tmux.
+
+   ```sh
+   machine/install.sh
    ./install.sh
    machine/install.sh --check
    ```
+
+   If your GitHub login can read agent-workflow, run `machine/install.sh --clone-skills` to get its skills. Without the skills, ignore the `skipped:` lines about them, because `--check` does not test for skills.
 
    With Rex, run `./install.sh --rex` instead of `./install.sh`. It also links the Rex templates into `~/.sfy/config.d`. Running the script twice changes nothing.
 
@@ -49,36 +72,40 @@ Do these steps in order.
 
 ### Start your first factory
 
-A factory belongs to a folder. Make the folder and start lfy there. With tmux, run `tmux` first and start lfy inside it.
+A factory belongs to a folder. Make the folder and start sfy there. With tmux, run `tmux` first and start sfy inside it.
 
 ```sh
 mkdir ~/my-factory
 cd ~/my-factory
-lfy
+sfy up
 ```
 
-lfy creates the factory folder `~/.sfy/factories/lfy-my-factory/`, adds the clone's `defaults/` to the `bases` file there, and passes the command to sfy. It writes nothing into your folder. Every other command works the same way: `lfy status`, `lfy down`, `lfy restart`. The name prefix `lfy-` keeps a factory that you start with `sfy` in the same folder apart from the lagom factory.
+sfy creates the factory folder `~/.sfy/factories/my-factory/` and lists the clone's `defaults/` in the `bases` file there. It writes nothing into your folder.
 
-In an agent session that you opened yourself, run `lfy register`. The session becomes the lead of the factory for its folder. This needs a terminal set with a `whoami` template, which Rex has, and sfy's user hooks from `sfy hooks install`.
+The `with` key counts only for a new factory. To give a factory that exists the lagom defaults, run this in its folder, then `sfy restart` if the factory was running:
+
+```sh
+sfy up --with ~/lagom-factory/defaults
+```
+
+To make an agent session that you opened yourself the lead, run `sfy register` in it. This needs a terminal set with a `whoami` template, which Rex has, and sfy's user hooks from `sfy hooks install`. In a folder that has no factory yet, first run `sfy up --headless` from a terminal outside any agent session, because `sfy register` does not apply `with`.
 
 To update lagom-factory, see [Updates and what can break](#updates-and-what-can-break).
 
 ### The bases file
 
-`bases` in a factory folder lists folders, one absolute path per line. Each folder has the shape of a factory folder. sfy reads them above its built-ins and below the factory folder, and a later line wins. sfy refuses a base folder that group or others can write, and a clone made under umask 002 has such a `defaults/`. So lfy runs `chmod go-w` on `defaults/` before it adds the line. 
+`bases` in a factory folder lists folders, one absolute path per line. Each folder has the shape of a factory folder. sfy reads them above its built-ins and below the factory folder, and a later line wins. The `with` key and `sfy up --with` add lines to this file. sfy refuses a base folder that group or others can write, and [its docs](https://github.com/JacobJNilsson/simple-factory/blob/main/docs/configuration.md#share-a-definition-with-bases) hold the other rules.
 
 A wrapper that runs sfy itself can source `lib/bases.sh`. It calls `add_base FOLDER DIR` for lagom's `defaults/` first and then for its own folder, so its own settings win.
-
-An earlier lfy linked the entries of `defaults/` into the factory folder. The first `lfy`, `lfy up`, `lfy restart` or `lfy register` removes those links and keeps everything else in the folder.
 
 ### Your first task
 
 The main agent, which sfy calls the lead, starts in your terminal as a Claude Code session. It writes task files and starts workers. Each worker on a repo works in its own git worktree, and a fresh reviewer checks each result.
 
-- With Rex, `notes.md` and `status.md` open in panes beside the main agent. Workers and reviewers appear as windows in the Rex session `tasks`, which every factory shares, named `t<N>-<factory>` for a worker and `t<N>-<factory>-review` for a reviewer. A main agent that sfy starts, such as after `lfy restart`, is the window `<factory>` in the shared session `leads`. See [Sessions in Rex](#sessions-in-rex).
-- With tmux, no panes open. Run `lfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t lfy-<name>-worker-<id>` to watch one.
-- The sfy process runs without a window. Its log is `~/.sfy/factories/lfy-<name>/sfy.log`.
-- To stop the sfy process, the workers and the reviewers, run `lfy down` from a terminal outside the agent sessions. The lead keeps running. Run `lfy up` in the same folder to start again.
+- With Rex, `notes.md` and `status.md` open in panes beside the main agent. Workers and reviewers appear as windows in the Rex session `tasks`, which every factory shares, named `t<N>-<factory>` for a worker and `t<N>-<factory>-review` for a reviewer. A main agent that sfy starts, such as after `sfy restart`, is the window `<factory>` in the shared session `leads`. See [Sessions in Rex](#sessions-in-rex).
+- With tmux, no panes open. Run `sfy status` for the task list. Run `tmux ls` to list the agent sessions, and `tmux attach -t <name>-worker-<id>` to watch one. `<name>` is the name of the factory folder, such as `my-factory`.
+- The sfy process runs without a window. Its log is `~/.sfy/factories/<name>/sfy.log`.
+- To stop the sfy process, the workers and the reviewers, run `sfy down` from a terminal outside the agent sessions. The lead keeps running. Run `sfy up` in the same folder to start again.
 
 A change to a repo with a GitHub remote goes from your first message to a merged pull request in these steps.
 
@@ -86,18 +113,18 @@ A change to a repo with a GitHub remote goes from your first message to a merged
 
    Trust lets the repo's `.claude` settings and hooks run. Give the factory only repos whose content you trust.
 
-   When sfy cannot write the mark, an agent may stop at the dialog. sfy then sends the lead the note `sfy could not mark <folder> trusted`. Then attach to the session of the waiting agent and answer the dialog there. With Rex, open the window `t<N>-lfy-<name>` (or `t<N>-lfy-<name>-review`) in the session `tasks`. With tmux, run `tmux ls` to find the session, such as `lfy-<name>-worker-<id>` or `lfy-<name>-review-<id>-<round>`. Then attach to it:
+   When sfy cannot write the mark, an agent may stop at the dialog. sfy then sends the lead the note `sfy could not mark <folder> trusted`. Then attach to the session of the waiting agent and answer the dialog there. With Rex, open the window `t<N>-<name>` (or `t<N>-<name>-review`) in the session `tasks`. With tmux, run `tmux ls` to find the session, such as `<name>-worker-<id>` or `<name>-review-<id>-<round>`. Then attach to it:
 
    ```sh
-   tmux attach -t lfy-<name>-worker-<id>
+   tmux attach -t <name>-worker-<id>
    ```
 
-2. **Describe the change to the lead.** For a change to a repo, the lead first starts a [plan task](#plan-first) on the plan model. The plan lands as `plan.md` in that task's workspace, `~/.sfy/factories/lfy-<name>/work/<id>/`. The lead skips the plan for a trivial change, such as a typo.
-3. **Answer the open questions.** The lead writes them to `notes.md` and waits for your answer. Read `notes.md` beside the lead in Rex, or in `~/.sfy/factories/lfy-<name>/notes.md`.
-4. **Follow the tasks.** The lead makes one task per slice of the plan. After the review passes, the worker opens a pull request with a `## Merge risk` section and at most 400 hand-written changed lines. A plan can give a reason for a larger one. Run `lfy status` to follow the tasks.
+2. **Describe the change to the lead.** For a change to a repo, the lead first starts a [plan task](#plan-first) on the plan model. The plan lands as `plan.md` in that task's workspace, `~/.sfy/factories/<name>/work/<id>/`. The lead skips the plan for a trivial change, such as a typo.
+3. **Answer the open questions.** The lead writes them to `notes.md` and waits for your answer. Read `notes.md` beside the lead in Rex, or in `~/.sfy/factories/<name>/notes.md`.
+4. **Follow the tasks.** The lead makes one task per slice of the plan. After the review passes, the worker opens a pull request with a `## Merge risk` section and at most 400 hand-written changed lines. A plan can give a reason for a larger one. Run `sfy status` to follow the tasks.
 5. **The merge.** When the review passes and the PR checks pass, the lead runs `gh pr merge <n> --rebase --match-head-commit <commit>`. The commit is the head whose checks passed, so GitHub refuses the merge when the head changed. The lead lists, checks and updates the pull request without asking. Claude Code asks you before `gh pr merge`, and your answer decides the merge. Your own Claude Code settings may allow `gh pr merge`, or you may run Claude Code in a mode that skips prompts. Then the lead merges with no question. When the repo has no PR checks, the lead does not merge and tells you. When the merge fails for another reason, the lead tells you the error.
 
-   To keep every merge for yourself, add `no_merge = true` to `.sfy/config.toml` in the working folder of the factory. That covers every repo of the factory, unless a repo's own `.sfy/config.toml` sets `no_merge = false`. For one repo only, put the file in that repo's folder instead. For a repo that a task names by URL, that folder is the clone in `~/.sfy/factories/lfy-<name>/repos/`, which exists once the first task on it starts. With no-merge, the lead leaves the approved pull request for you. Merge it, then tell the lead, and it completes the task. Do not use the old file name `.sfy.toml`.
+   To keep every merge for yourself, add `no_merge = true` to `.sfy/config.toml` in the working folder of the factory. That covers every repo of the factory, unless a repo's own `.sfy/config.toml` sets `no_merge = false`. For one repo only, put the file in that repo's folder instead. For a repo that a task names by URL, that folder is the clone in `~/.sfy/factories/<name>/repos/`, which exists once the first task on it starts. With no-merge, the lead leaves the approved pull request for you. Merge it, then tell the lead, and it completes the task. Do not use the old file name `.sfy.toml`.
 
    sfy skips a `.sfy/` folder in the working folder that group or others can write. A common umask such as `002` creates folders like that. Then sfy ignores `no_merge`, and the lead can merge. So make the folder yours alone, and check it. Run these commands in the working folder. If `.sfy/config.toml` already has a `[table]`, add the line above the first one by hand instead of with `printf`.
 
@@ -105,11 +132,11 @@ A change to a repo with a GitHub remote goes from your first message to a merged
    mkdir -p .sfy
    printf 'no_merge = true\n' >> .sfy/config.toml
    chmod go-w .sfy .sfy/config.toml
-   lfy restart
-   lfy config
+   sfy restart
+   sfy config
    ```
 
-   The restart makes the running sfy process read the new setting. `lfy config` names each override it skips, with the reason. It must list none, and it must show `no_merge = true`.
+   The restart makes the running sfy process read the new setting. `sfy config` names each override it skips, with the reason. It must list none, and it must show `no_merge = true`.
 
 6. **Check what the repo needs.** The merge step needs CI checks on pull requests and rebase merges allowed in the repo settings. It also needs a repo that requires no human review. If your repo lacks one of these, use no-merge.
 
@@ -117,22 +144,22 @@ A change to a repo with a GitHub remote goes from your first message to a merged
 
 Run `./install.sh --rex` only when you use Rex.
 
-Run `lfy` inside a tmux pane. sfy then makes that pane the main agent. Outside tmux, sfy starts the main agent in a new tmux session, and `tmux ls` shows its name.
+Run `sfy up` inside a tmux pane. sfy then makes that pane the main agent. Outside tmux, sfy starts the main agent in a new tmux session, and `tmux ls` shows its name.
 
 What the tmux path loses, because these features call Rex through `bin/sfy-rex`:
 
-- The `notes.md` and `status.md` panes. The tmux set has no `show_lead` template. Open both files from `~/.sfy/factories/lfy-<name>/` in any viewer, or run `lfy status`.
+- The `notes.md` and `status.md` panes. The tmux set has no `show_lead` template. Open both files from `~/.sfy/factories/<name>/` in any viewer, or run `sfy status`.
 - The shared Rex sessions, `tasks` for the workers and reviewers, `leads` for the main agents, and `sfy` for the sfy processes. With tmux, each agent gets its own session.
 
 Everything else works the same: prompts, branch names, the pull request flow, plan first, and the writing rules.
 
 ## Updates and what can break
 
-A `git pull` in the clone changes the prompts of every lagom factory at its next `lfy restart`. The new rules apply to each agent that starts after it. `sfy restart --update` updates sfy only.
+A `git pull` in the clone changes the prompts of every lagom factory at its next `sfy restart`. The new rules apply to each agent that starts after it. `sfy restart --update` updates sfy only.
 
-lfy needs sfy 0.23.0 or newer, the first release that reports its features and reads `bases`. With an older sfy, `lfy`, `lfy up`, `lfy restart` and `lfy register` stop with an error. `machine/install.sh --check` asks sfy for the feature `bases` and reports a missing feature.
+lagom-factory needs sfy 0.39.0 or newer, the first release that reads the `with` key. An older sfy fails to load a `~/.sfy/config.toml` that holds `with`, and `machine/install.sh --check` reports that sfy with its fix. Plain `sfy` finds the factory of a folder, but when several factories there all have a name prefix, it lists them and does nothing.
 
-`main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `lfy restart`. Run `git checkout main` to follow `main` again.
+`main` is the only version. lagom-factory has no tags and no releases. To hold a version, run `git checkout <sha>` in the clone, then `sfy restart`. Run `git checkout main` to follow `main` again.
 
 An update can break a factory in four ways:
 
@@ -149,10 +176,9 @@ Run `git log --oneline ORIG_HEAD..` after the pull to see what changed.
 
 ## Layout
 
-- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. lfy adds `defaults/` to [the bases file](#the-bases-file) of each factory.
+- `defaults/` holds the lagom defaults in the shape of an sfy factory definition. `defaults/config.toml` holds sfy's settings. `defaults/prompts/<kind>.d/*.md` holds prompt additions, which sfy appends to the prompt of each agent kind (`lead`, `worker`, `reviewer`, `worker-repo`). `defaults/prompts/shared/*.md` holds text that several kinds share, and `worker.d` and `reviewer.d` reach it through links. sfy lists `defaults/` in [the bases file](#the-bases-file) of each new factory.
 - `machine/rex.toml` holds the Rex multiplexer templates. They are machine settings, so `install.sh` links the file into `~/.sfy/config.d/50-lagom-rex.toml` with `--rex`.
 - `lib/layout.sh` lists each file that the installers link, with its source in the clone and its target in the home.
-- `bin/lfy` is the command that starts a lagom factory.
 - `machine/root/` holds [the root helper](#root-helper) and its sudoers line. No installer links or copies them.
 
 ## Defaults
@@ -192,10 +218,10 @@ A factory for `~/work/web` reads the lagom defaults, then `~/.sfy`, then `~/work
 mkdir -p ~/work/.sfy ~/work/web/.sfy
 printf 'max_workers = 6\n' > ~/work/.sfy/config.toml
 printf 'max_workers = 4\n' > ~/work/web/.sfy/config.toml
-lfy restart
+sfy restart
 ```
 
-Run `lfy config` to see which file each setting comes from. sfy skips a `.sfy/` folder that you do not own or that others can write, and `lfy config` names it.
+Run `sfy config` to see which file each setting comes from. sfy skips a `.sfy/` folder that you do not own or that others can write, and `sfy config` names it.
 
 ### Branch names
 
@@ -256,7 +282,7 @@ Every factory's workers and reviewers share one Rex session, `tasks`. `sfy-rex` 
 - For a task in `tasks`, `stop` also closes the windows of the same agent in the older places. On the default factory's old name `sfy`, it prints `sfy-rex stop: sfy is a shared session, so stop leaves it running` and exits 1. Never run `rex kill tasks` or `rex kill leads` by hand: it ends every agent of every factory in that session.
 - Worker windows start with `--keep-open`. When the command exits, the window stays open and shows the last output, so an error at start stays readable. `alive` reports the agent as gone. Rex answers `rex block call ... process` with a `child` object for a live window, and with a `last_exit` object and no `child` for a dead one. A missing window answers "not found". `alive` exits 0 for a live child, 1 for a dead or missing window, and 2 for any other reply. `stop` is the only thing that removes the window. The saved replies are in `test/process-*`.
 - `sfy-rex` recognizes the lead and the sfy process by the `--kind` flag: `lead` and `process`.
-- A lead that sfy starts, such as after `lfy restart`, is the window `<factory>` in the shared session `leads`, and its pane carries the label `<factory>`, so the operator can tell the lead tabs apart. A lead that started with an older label still resolves: each subcommand looks for `<factory>` first, then for `<factory> lead`, and then for `lead`. `start`, `send`, `escape`, `alive` and `stop` treat that window as they treat a task's window, so keys reach the lead's pane even when another pane has focus. A lead that started before `leads` existed stays in its own session, such as `<prefix>lead`, until it ends. Each subcommand looks in `leads` first and then in that session.
+- A lead that sfy starts, such as after `sfy restart`, is the window `<factory>` in the shared session `leads`, and its pane carries the label `<factory>`, so the operator can tell the lead tabs apart. A lead that started with an older label still resolves: each subcommand looks for `<factory>` first, then for `<factory> lead`, and then for `lead`. `start`, `send`, `escape`, `alive` and `stop` treat that window as they treat a task's window, so keys reach the lead's pane even when another pane has focus. A lead that started before `leads` existed stays in its own session, such as `<prefix>lead`, until it ends. Each subcommand looks in `leads` first and then in that session.
 - The sfy process is the window `<factory>` in the shared session `sfy`, and its pane carries the label `sfy`. `start`, `alive` and `stop` treat it as they treat a lead's window. A process that started before `sfy` existed stays in its own session, `<prefix>sfy`, until it ends. The default factory has no prefix, so its old session is `sfy`, the shared session. `sfy-rex` never acts on that old session: `alive` and `send` find nothing, and `stop` leaves it running. `escape` refuses the sfy process, in both forms, with exit 64 before any rex call.
 - A lead that runs in your own pane is not moved. sfy passes its address, which `whoami` prints, back as the name.
 - `whoami` prints the lead's pane, `block:<uuid>` from `$REX_BLOCK`. `send` and `alive` reach that pane with `-b`, whatever pane has focus. `stop` closes only that pane with `rex block close` and never kills the session, because the lead may run in the operator's own session. `escape` presses Escape in that pane only, so `sfy lead interrupt` can stop the lead's turn. `escape` refuses a `session:<uuid>` address with exit 64, because a session may hold other panes.
@@ -406,9 +432,9 @@ The main agent skips the plan task for trivial changes (a one-line config change
 
 Follow [Getting started](#getting-started) for the order.
 
-The links and the `bases` files use absolute paths. After a move of the clone, delete the old line from each `~/.sfy/factories/lfy-*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex, and `lfy restart` in each lagom factory.
+The links and the `bases` files use absolute paths. After a move of the clone, change the folder in the `with` line, and delete the old line from each `~/.sfy/factories/*/bases`, because sfy refuses a missing folder. Then run `./install.sh` again, or `./install.sh --rex` with Rex. In the folder of each lagom factory, run `sfy up --with <clone>/defaults`, then `sfy restart`.
 
-`install.sh` links `bin/lfy`, `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust`, `bin/lagom-lead` and `bin/lagom-status` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It links no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
+`install.sh` links `bin/mdwatch`, `bin/sfy-rex`, `bin/lagom-trust`, `bin/lagom-lead` and `bin/lagom-status` into `~/.local/bin`. With `--rex`, it also links `machine/rex.toml` into `~/.sfy/config.d/50-lagom-rex.toml`. It writes no `config.toml` and no prompt file into `~/.sfy`, because each lagom factory reads `defaults/` through its `bases` file. It prints the `with` line for you to add. The script also removes group and other write access from `defaults/`, because sfy refuses a base folder that others can write. If a target exists and is not the right link, the script moves it to `<target>.bak` and says so. The script takes an optional home folder to install into, after `--rex` when you pass the flag. It defaults to `$HOME`. Running the script twice changes nothing the second time.
 
 ## Set up a machine
 
@@ -416,7 +442,7 @@ The links and the `bases` files use absolute paths. After a move of the clone, d
 
 ### What it installs
 
-- No helper tools. `mdwatch` renders with glow when glow is on the `PATH`, and with `cat` otherwise. lfy installs no language toolchain or linter. Install those with your own setup after this script.
+- No helper tools. `mdwatch` renders with glow when glow is on the `PATH`, and with `cat` otherwise. lagom-factory installs no language toolchain or linter. Install those with your own setup after this script.
 - Skills from [agent-workflow](https://github.com/JacobJNilsson/agent-workflow). This repo holds factory setup only. Skills hold preferences about code and review, so they live in the `skills/` folder of agent-workflow. The script links each skill folder of a checkout into `~/.claude/skills/<name>` and links `git-why` into `~/.local/bin`. It leaves other entries in `~/.claude/skills/` alone, and it replaces a link that points into the old `machine/skills/` folder.
 - With `--slice`, on Linux with systemd, a low-priority CPU slice for every worker, reviewer and Check. See [Run agents in a low-priority slice](#run-agents-in-a-low-priority-slice).
 - With `--slice`, on Linux with systemd, a drop-in that gives `rex.service` more CPU weight. See [Give the Rex service more CPU](#give-the-rex-service-more-cpu).
@@ -449,7 +475,7 @@ The script runs these steps last and stops at the first failure:
 
 A failure prints `error: agents do not run in the slice:` with the failed step, and the script exits 1 without the config link. The script skips the slice on macOS, without `systemctl`, and for a home other than `$HOME`, because the user manager reads units only from `$HOME`.
 
-After the install, restart each factory: `lfy restart` in a lagom factory, `sfy restart` in another. Running agents stay where they are until their factory restarts.
+After the install, run `sfy restart` in each factory. Running agents stay where they are until their factory restarts.
 
 `bin/sfy-slice` sets `XDG_RUNTIME_DIR` to `/run/user/<uid>` when it is unset, then execs `systemd-run --user --scope` with `--expand-environment=no`. The command keeps the pid that sfy started. Without a user bus, the script exits 69 and runs nothing. Run `loginctl enable-linger` so the bus exists without a login.
 
@@ -547,6 +573,10 @@ sudo visudo -c
 ```
 
 A `git pull` does not change the installed helper. Run the first command again after the helper changes.
+
+## Factories made by lfy
+
+`lfy` is the older name of lagom-factory and of its command `bin/lfy`, which runs sfy with these defaults. `install.sh` keeps that link where `~/.local/bin/lfy` exists. Factories that it made need no change, because plain `sfy` in their folder finds them when the folder has no other factory.
 
 ## License
 

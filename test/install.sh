@@ -1,7 +1,8 @@
 #!/bin/sh
-# Installs into a temporary home. Checks that lfy and the scripts land in
-# ~/.local/bin, that only --rex links rex.toml into ~/.sfy/config.d, that a run
-# without it keeps the link, that no config.toml and no prompt reaches ~/.sfy,
+# Installs into a temporary home. Checks that the scripts land in ~/.local/bin,
+# that lfy does so only where the home has an lfy already, that only --rex links
+# rex.toml into ~/.sfy/config.d, that a run without it keeps the link, that the
+# script prints the with line, that no config.toml and no prompt reaches ~/.sfy,
 # that others cannot write defaults/, that the reviewer gets no PR-creation
 # prompt, and that a second run changes nothing.
 set -eu
@@ -16,14 +17,21 @@ fail() {
 }
 
 chmod g+w "$repo/defaults"
-"$repo/install.sh" "$tmp" > /dev/null
+first=$("$repo/install.sh" "$tmp")
+printf '%s\n' "$first" | grep -qxF "with = [\"$repo/defaults\"]" || fail "install did not print the with line: $first"
 
 # sfy refuses a base folder that others can write.
 [ -z "$(find "$repo/defaults" -prune -perm -020)" ] || fail "defaults/ stayed group-writable"
 
-for name in lfy mdwatch sfy-rex lagom-trust lagom-lead lagom-status; do
+for name in mdwatch sfy-rex lagom-trust lagom-lead lagom-status; do
 	[ "$(readlink "$tmp/.local/bin/$name")" = "$repo/bin/$name" ] || fail "$name is not linked into ~/.local/bin"
 done
+lfy=$tmp/.local/bin/lfy
+[ ! -e "$lfy" ] || fail "install linked lfy into a home that had none"
+# A link into a clone that is gone still counts as an lfy.
+ln -s "$tmp/gone" "$lfy"
+"$repo/install.sh" "$tmp" > /dev/null
+[ "$(readlink "$lfy")" = "$repo/bin/lfy" ] || fail "install did not keep the lfy link"
 rexlink="$tmp/.sfy/config.d/50-lagom-rex.toml"
 [ ! -e "$rexlink" ] || fail "install without --rex linked rex.toml"
 

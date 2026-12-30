@@ -11,7 +11,7 @@ fail=0
 ok() { echo "ok: $1"; }
 bad() { echo "FAIL: $1"; fail=1; }
 
-groups="commands rex-templates slice slice-config rex-weight rex-resume"
+groups="commands lfy rex-templates slice slice-config rex-weight rex-resume"
 
 all=$(for g in $groups; do layout "$g"; done)
 
@@ -44,8 +44,8 @@ rm "$home/.local/bin/mdwatch"
 if group_installed "$home" commands; then bad "installed with a link removed"; else ok "missing link"; fi
 link "$repo/bin/mdwatch" "$home/.local/bin/mdwatch" >/dev/null
 group_installed "$home" commands || bad "not installed after relink"
-rm "$home/.local/bin/lfy"
-ln -s "$tmp/gone" "$home/.local/bin/lfy"
+rm "$home/.local/bin/lagom-lead"
+ln -s "$tmp/gone" "$home/.local/bin/lagom-lead"
 if group_installed "$home" commands; then bad "installed with a dangling link"; else ok "dangling link"; fi
 
 # An unknown group fails.

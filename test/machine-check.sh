@@ -42,8 +42,8 @@ has "Install it with brew install glow" "$out"
 for t in bwrap socat rex claude jq; do fake $t; done
 # The fake sfy lists the names in SFY_FEATURES, one per line. When the variable
 # is empty, it behaves like an sfy that does not know the features command.
-fake sfy '[ "$1" = features ] && [ -n "${SFY_FEATURES-bases}" ] || exit 1
-echo "${SFY_FEATURES-bases}"'
+fake sfy '[ "$1" = features ] && [ -n "${SFY_FEATURES-up-with}" ] || exit 1
+echo "${SFY_FEATURES-up-with}"'
 # The fake rex logs its arguments. By default it accepts every config file
 # and lists the Claude resume rule as removed. OLD_REX makes it reject every
 # file, like a Rex without resume rules. REX_OUT replaces its output.
@@ -81,14 +81,14 @@ lacks "the lagom commands" "$out"
 /bin/sh "$here/../install.sh" --rex "$tmp/home" >/dev/null
 
 # One missing link fails the commands row, and a dangling link counts as missing.
-rm "$tmp/home/.local/bin/lfy"
+rm "$tmp/home/.local/bin/mdwatch"
 out=$(run) && st=0 || st=$?
 expect "a missing command link exits 1" 1 $st
 has "MISSING: the lagom commands are not linked" "$out"
-ln -s "$tmp/gone" "$tmp/home/.local/bin/lfy"
+ln -s "$tmp/gone" "$tmp/home/.local/bin/mdwatch"
 out=$(run) && st=0 || st=$?
 expect "a dangling command link exits 1" 1 $st
-rm "$tmp/home/.local/bin/lfy"
+rm "$tmp/home/.local/bin/mdwatch"
 /bin/sh "$here/../install.sh" --rex "$tmp/home" >/dev/null
 rm "$tmp/bin/tmux"
 
@@ -117,18 +117,18 @@ for t in sfy jq; do
 done
 
 # The sfy feature row. An sfy that does not know the features command prints
-# nothing on stdout, and an sfy without the feature bases lists other names.
-for f in "" "factories-json"; do
+# nothing on stdout, and an sfy without the feature up-with lists other names.
+for f in "" "bases"; do
   out=$(SFY_FEATURES=$f run) && st=0 || st=$?
   expect "sfy with features '$f' exits 1" 1 $st
-  has "MISSING: sfy lacks the feature bases" "$out"
+  has "MISSING: sfy lacks the feature up-with" "$out"
   has "fix: sfy restart --update" "$out"
 done
-out=$(SFY_FEATURES=factories-json CHECK_OS=Darwin run) && st=0 || st=$?
+out=$(SFY_FEATURES=bases CHECK_OS=Darwin run) && st=0 || st=$?
 has "fix: brew upgrade sfy" "$out"
 out=$(SFY_FEATURES="bases
-factories-json" run) && st=0 || st=$?
-expect "sfy with the feature bases exits 0" 0 $st
+up-with" run) && st=0 || st=$?
+expect "sfy with the feature up-with exits 0" 0 $st
 
 # The Rex resume row. A Rex without resume rules passes with a note. A Rex
 # that keeps the Claude rule fails on both OSes, and the tmux check skips it.
